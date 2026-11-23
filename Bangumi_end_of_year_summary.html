@@ -303,6 +303,7 @@
 
     <script src="src/bangumi.js"></script>
     <script src="src/drafts.js"></script>
+    <script src="src/poster.js"></script>
     <script>
         // --- GLOBAL SCOPE VARIABLES ---
         var episodeCounter = 0;
@@ -696,25 +697,23 @@
                     items: {},
                     episodes: []
                 };
-                Object.keys(itemConfig).forEach(id => {
+                Object.entries(itemConfig).forEach(([id, config]) => {
                     const nameEl = document.getElementById(`data-name-${id}`);
                     const imgEl = document.getElementById(`data-img-${id}`);
                     data.items[id] = {
-                        name: nameEl ? nameEl.value : '',
-                        img: imgEl ? imgEl.value : ''
+                        name: nameEl?.value ?? '',
+                        img: imgEl?.value ?? '',
+                        label: config.label
                     };
                 });
                 document.querySelectorAll('.episode-entry').forEach(entry => {
                     const id = entry.id.split('-')[1];
                     const animeId = `ep-anime-${id}`;
-                    const name = document.getElementById(`data-name-${animeId}`)?.value;
-                    if (name) {
-                        data.episodes.push({
-                            name: name,
-                            img: document.getElementById(`data-img-${animeId}`)?.value,
-                            number: document.getElementById(`ep-number-${id}`)?.value
-                        });
-                    }
+                    data.episodes.push({
+                        name: document.getElementById(`data-name-${animeId}`)?.value ?? '',
+                        img: document.getElementById(`data-img-${animeId}`)?.value ?? '',
+                        number: document.getElementById(`ep-number-${id}`)?.value ?? ''
+                    });
                 });
 
                 renderStage.innerHTML = getTemplateHTML(data);
@@ -754,157 +753,6 @@
                     summaryModal.classList.add('hidden');
                 }
             });
-
-            // --- HTML Template ---
-            function getTemplateHTML(data) {
-                const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-                const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
-                const posterArtwork = url => {
-                    if (!url) return '<span class="h-full w-full rounded-md bg-gray-700/40" aria-hidden="true"></span>';
-                    const source = url.startsWith('data:') || url.includes('placehold')
-                        ? url
-                        : `https://images.weserv.nl/?url=${encodeURIComponent(url)}&output=webp&w=400`;
-                    return `<img src="${escapeHTML(source)}" alt="" class="max-w-full max-h-full" style="width: auto; height: auto;" crossorigin="anonymous">`;
-                };
-
-                // MODIFIED cardItem: Moves label OUTSIDE and ABOVE the bg-gray-800 card
-                const cardItem = (id, label = null) => {
-                    const item = data.items[id];
-
-                    const labelHTML = label
-                        ? `<div class="mb-1 text-xs font-bold text-gray-400 uppercase tracking-wider">${label}</div>`
-                        : '';
-
-                    return `
-                    <div class="flex flex-col h-full">
-                        ${labelHTML}
-                        <div class="flex flex-col items-center bg-gray-800 rounded-lg p-3 border border-gray-700 flex-1">
-                            <div class="w-full h-52 rounded-md overflow-hidden flex items-center justify-center mb-2 bg-transparent relative">
-                                ${posterArtwork(item?.img)}
-                            </div>
-                            <div class="min-h-[2.5rem] flex items-center justify-center w-full">
-                                <p class="text-sm font-bold text-center leading-tight text-gray-200 title-text w-full">${escapeHTML(item?.name || '-')}</p>
-                            </div>
-                        </div>
-                    </div>`;
-                };
-
-                // MODIFIED cpCard: Adds label OUTSIDE the card
-                const cpCard = (label = 'CP') => {
-                    const i1 = data.items['cp-1'], i2 = data.items['cp-2'];
-                    const n1 = i1?.name || '';
-                    const n2 = i2?.name || '';
-                    const cpName = [n1, n2].filter(Boolean).join(' x ') || 'CP';
-
-                    const labelHTML = label
-                        ? `<div class="mb-1 text-xs font-bold text-gray-400 uppercase tracking-wider">${label}</div>`
-                        : '';
-
-                    return `
-                    <div class="col-span-1 flex flex-col h-full">
-                        ${labelHTML}
-                        <div class="bg-gray-800 rounded-lg p-3 border border-gray-700 flex flex-col items-center justify-between flex-1">
-                            <div class="flex justify-center items-end h-52 w-full px-0 gap-1">
-                                <div class="w-1/2 h-full rounded overflow-hidden flex items-center justify-center bg-transparent">
-                                    ${posterArtwork(i1?.img)}
-                                </div>
-                                <div class="w-1/2 h-full rounded overflow-hidden flex items-center justify-center bg-transparent">
-                                    ${posterArtwork(i2?.img)}
-                                </div>
-                            </div>
-                            <div class="min-h-[2.5rem] flex items-center justify-center w-full">
-                                <p class="text-sm font-bold text-center text-pink-400 w-full title-text">${escapeHTML(cpName)}</p>
-                            </div>
-                        </div>
-                    </div>`;
-                };
-
-                const epItem = (ep) => `
-                    <div class="bg-gray-800 rounded-lg p-2 border border-gray-700 h-full flex flex-col">
-                        <div class="w-full h-28 rounded mb-2 flex items-center justify-center overflow-hidden bg-transparent">
-                            ${posterArtwork(ep.img)}
-                        </div>
-                        <div class="text-center mt-auto">
-                            <div class="min-h-[2rem] flex items-center justify-center w-full">
-                                <p class="text-xs font-bold text-gray-300 title-text w-full">${escapeHTML(ep.name)}</p>
-                            </div>
-                            ${ep.number ? `<p class="text-xs text-indigo-400 font-mono mt-1">Ep.${escapeHTML(ep.number)}</p>` : ''}
-                        </div>
-                    </div>`;
-
-                return `
-                <div class="p-8 bg-gray-900 text-white font-sans w-[900px] mx-auto">
-                    <div class="flex items-center justify-between border-b-2 border-gray-700 pb-6 mb-8">
-                        <div class="flex items-center gap-5">
-                            <div class="w-24 h-24 rounded-full border-4 border-indigo-600 bg-gray-800 overflow-hidden flex items-center justify-center">
-                                ${posterArtwork(data.avatar)}
-                            </div>
-                            <div>
-                                <h1 class="text-5xl font-black tracking-tighter text-indigo-500">${data.year}</h1>
-                                <div class="text-gray-400 font-medium tracking-widest uppercase text-sm mt-4">Animation Year In Review</div>
-                                <div class="text-xl font-bold text-white">@${escapeHTML(data.nickname)}</div>
-                            </div>
-                        </div>
-                        <div class="flex gap-6 text-right">
-                            <div><div class="text-3xl font-bold text-white">${data.watching}</div><div class="text-xs text-gray-500 uppercase font-bold">追番</div></div>
-                            <div><div class="text-3xl font-bold text-white">${data.rewatched}</div><div class="text-xs text-gray-500 uppercase font-bold">补番</div></div>
-                            <div><div class="text-3xl font-bold text-white">${data.watched}</div><div class="text-xs text-gray-500 uppercase font-bold">年度</div></div>
-                            <div><div class="text-3xl font-bold text-indigo-400">${data.total}</div><div class="text-xs text-gray-500 uppercase font-bold">累计</div></div>
-                        </div>
-                    </div>
-
-                    <div class="mb-8">
-                        <div class="flex items-center mb-4"><div class="w-1.5 h-6 bg-indigo-500 mr-3 flex-shrink-0" style="margin-top: 5mm;"></div><h2 class="text-xl font-bold uppercase tracking-wider">年度动画</h2></div>
-                        <div class="grid grid-cols-4 gap-4">
-                            ${cardItem('rank-air-1', '年度排名1 (播出)')}
-                            ${cardItem('rank-end-1', '年度排名1 (完结)')}
-                            ${cardItem('rank-end-2', '年度排名2 (完结)')}
-                            ${cardItem('rank-end-3', '年度排名3 (完结)')}
-                        </div>
-                    </div>
-
-                    <div class="mb-8">
-                        <div class="flex items-center mb-4"><div class="w-1.5 h-6 bg-pink-500 mr-3 flex-shrink-0" style="margin-top: 5mm;"></div><h2 class="text-xl font-bold uppercase tracking-wider">年度角色</h2></div>
-                        <div class="grid grid-cols-4 gap-4">
-                            ${cardItem('char-female', '女性')}
-                            ${cardItem('char-male', '男性')}
-                            ${cardItem('char-other', '其他')}
-                            ${cpCard('CP')}
-                        </div>
-                    </div>
-
-                    <div class="mb-8">
-                        <div class="flex items-center mb-4"><div class="w-1.5 h-6 bg-yellow-500 mr-3 flex-shrink-0" style="margin-top: 5mm;"></div><h2 class="text-xl font-bold uppercase tracking-wider">年度声优 & 歌手</h2></div>
-                        <div class="grid grid-cols-3 gap-6">
-                            ${cardItem('staff-seiyuu-female', '女性声优')}
-                            ${cardItem('staff-seiyuu-male', '男性声优')}
-                            ${cardItem('music-artist', '歌手')}
-                        </div>
-                    </div>
-
-                    <div class="mb-8">
-                        <div class="flex items-center mb-4"><div class="w-1.5 h-6 bg-green-500 mr-3 flex-shrink-0" style="margin-top: 5mm;"></div><h2 class="text-xl font-bold uppercase tracking-wider">年度音乐</h2></div>
-                        <div class="space-y-4">
-                            <div>
-                                <h3 class="text-sm font-medium text-gray-400 mb-2">OP</h3>
-                                <div class="grid grid-cols-3 gap-4">${cardItem('music-op-1')}${cardItem('music-op-2')}${cardItem('music-op-3')}</div>
-                            </div>
-                            <div>
-                                <h3 class="text-sm font-medium text-gray-400 mb-2">ED</h3>
-                                <div class="grid grid-cols-3 gap-4">${cardItem('music-ed-1')}${cardItem('music-ed-2')}${cardItem('music-ed-3')}</div>
-                            </div>
-                            <div>
-                                <h3 class="text-sm font-medium text-gray-400 mb-2">IN</h3>
-                                <div class="grid grid-cols-3 gap-4">${cardItem('music-in-1')}${cardItem('music-in-2')}${cardItem('music-in-3')}</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    ${data.episodes.length > 0 ? `<div><div class="flex items-center mb-4"><div class="w-1.5 h-6 bg-blue-500 mr-3 flex-shrink-0" style="margin-top: 5mm;"></div><h2 class="text-xl font-bold uppercase tracking-wider">年度单集</h2></div><div class="grid grid-cols-5 gap-4">${data.episodes.map(epItem).join('')}</div></div>` : ''}
-                    
-                    <div class="mt-8 pt-4 border-t border-gray-800 text-center text-gray-600 text-xs uppercase tracking-widest">Designed by Konico · Bangumi end-of-year summary tool</div>
-                </div>`;
-            }
 
             function addEpisode(data = {}) {
                 episodeCounter++;
