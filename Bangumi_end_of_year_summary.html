@@ -279,19 +279,20 @@
         </div>
     </div>
 
-    <div id="summary-modal"
+    <div id="summary-modal" role="dialog" aria-modal="true" aria-label="年度小结预览"
         class="fixed inset-0 bg-black/95 flex items-center justify-center p-4 z-50 hidden backdrop-blur-sm">
         <div class="relative w-full max-w-4xl h-full flex flex-col items-center justify-center">
-            <button id="close-result-modal"
+            <button id="close-result-modal" type="button" aria-label="关闭小结预览"
                 class="absolute top-4 right-4 bg-gray-700 text-white w-10 h-10 rounded-full flex items-center justify-center text-2xl hover:bg-gray-600 z-[60] shadow-lg cursor-pointer">&times;</button>
             <div id="generation-loader" class="flex flex-col items-center justify-center text-white">
                 <div class="loader mb-4" style="width: 50px; height: 50px; border-width: 5px;"></div>
                 <p class="text-xl font-medium">正在生成高清图片...</p>
             </div>
             <div id="result-container" class="hidden w-full h-full flex flex-col items-center overflow-hidden">
-                <div class="text-white mb-4 text-center">
-                    <h3 class="text-xl font-bold">生成成功！</h3>
-                    <p class="text-sm text-gray-400">电脑端右键“图片另存为”，手机端长按保存</p>
+                <div class="mb-4 shrink-0 text-center text-white">
+                    <h3 class="text-xl font-bold">年度小结预览</h3>
+                    <a id="download-summary"
+                        class="mt-2 inline-flex rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-300">下载 PNG</a>
                 </div>
                 <div class="w-full flex-1 overflow-auto custom-scrollbar flex justify-center bg-gray-900/50 rounded-lg border border-gray-800 p-4"
                     id="image-wrapper"></div>
@@ -386,6 +387,9 @@
             };
             const episodesContainer = document.getElementById('episodes-container');
             const summaryModal = document.getElementById('summary-modal');
+            const generateSummary = document.getElementById('generate-summary');
+            const closeSummary = document.getElementById('close-result-modal');
+            const downloadSummary = document.getElementById('download-summary');
             const smartModal = document.getElementById('smart-modal');
             const resultContainer = document.getElementById('result-container');
             const imageWrapper = document.getElementById('image-wrapper');
@@ -415,6 +419,8 @@
             let currentApiType = 'subject';
             let tempApiData = null;
             let entryLookup = null;
+            let posterGeneration = null;
+            let posterURL = null;
 
             function renderPick(id) {
                 const cover = document.getElementById(`pick-cover-${id}`);
@@ -546,7 +552,7 @@
                     activeDraftId = id;
                     drafts.set(id, state);
                     closeEntryModal();
-                    summaryModal.classList.add('hidden');
+                    closePosterPreview();
                     restoreDraft(state);
                     renderDraftOptions();
                     draftStatus.textContent = create ? '已新建草稿' : '已打开草稿';
@@ -677,7 +683,25 @@
             }
 
             // --- Generate Image Logic ---
-            document.getElementById('generate-summary').addEventListener('click', async () => {
+            function clearPosterResult() {
+                resultContainer.classList.add('hidden');
+                imageWrapper.replaceChildren();
+                downloadSummary.removeAttribute('href');
+                downloadSummary.removeAttribute('download');
+                if (posterURL) {
+                    URL.revokeObjectURL(posterURL);
+                    posterURL = null;
+                }
+            }
+
+            function closePosterPreview(restoreFocus = false) {
+                posterGeneration = null;
+                summaryModal.classList.add('hidden');
+                clearPosterResult();
+                if (restoreFocus) generateSummary.focus();
+            }
+
+            generateSummary.addEventListener('click', async () => {
                 const counts = refreshCounts();
                 const error = findCountError(counts);
                 showCountError(error);
@@ -697,6 +721,10 @@
                     items: {},
                     episodes: []
                 };
+                const filename = getPosterFilename(data.year, inputs.username.value);
+                const generation = {};
+                posterGeneration = generation;
+                clearPosterResult();
                 Object.entries(itemConfig).forEach(([id, config]) => {
                     const nameEl = document.getElementById(`data-name-${id}`);
                     const imgEl = document.getElementById(`data-img-${id}`);
@@ -726,11 +754,13 @@
                 });
 
                 summaryModal.classList.remove('hidden');
-                resultContainer.classList.add('hidden');
                 loader.classList.remove('hidden');
+                closeSummary.focus();
 
                 await Promise.all(promises);
+                if (posterGeneration !== generation) return;
                 await new Promise(r => setTimeout(r, 800));
+                if (posterGeneration !== generation) return;
 
                 try {
                     const canvas = await html2canvas(renderStage, {
@@ -740,17 +770,25 @@
                         width: 900,
                         windowWidth: 900
                     });
+                    if (posterGeneration !== generation) return;
+                    const png = await encodePosterPNG(canvas);
+                    if (posterGeneration !== generation) return;
+                    posterURL = URL.createObjectURL(png);
                     const img = new Image();
-                    img.src = canvas.toDataURL('image/png');
+                    img.src = posterURL;
+                    img.alt = 'Bangumi 年度小结预览';
                     img.className = "w-auto max-w-full h-auto rounded-lg shadow-2xl border border-gray-700";
-                    imageWrapper.innerHTML = '';
                     imageWrapper.appendChild(img);
+                    downloadSummary.href = posterURL;
+                    downloadSummary.download = filename;
                     loader.classList.add('hidden');
                     resultContainer.classList.remove('hidden');
+                    downloadSummary.focus();
                 } catch (e) {
+                    if (posterGeneration !== generation) return;
                     console.error(e);
+                    closePosterPreview(true);
                     alert("生成失败");
-                    summaryModal.classList.add('hidden');
                 }
             });
 
@@ -828,7 +866,10 @@
             smartModal.addEventListener('keydown', event => {
                 if (event.key === 'Escape') closeEntryModal(true);
             });
-            document.getElementById('close-result-modal').addEventListener('click', () => summaryModal.classList.add('hidden'));
+            closeSummary.addEventListener('click', () => closePosterPreview(true));
+            summaryModal.addEventListener('keydown', event => {
+                if (event.key === 'Escape') closePosterPreview(true);
+            });
             document.body.addEventListener('click', (e) => {
                 const remove = e.target.closest('[data-remove-pick]');
                 if (remove) {

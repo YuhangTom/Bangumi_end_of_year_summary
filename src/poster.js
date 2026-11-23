@@ -1,3 +1,20 @@
+function getPosterFilename(year, username) {
+    const account = username.trim()
+        .replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '-')
+        .replace(/^[-_.]+|[-_.]+$/g, '');
+    const shortAccount = Array.from(account).slice(0, 48).join('');
+    return `bangumi-recap-${year}${shortAccount ? `-${shortAccount}` : ''}.png`;
+}
+
+function encodePosterPNG(canvas) {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob(blob => {
+            if (blob) resolve(blob);
+            else reject(new Error('无法生成 PNG 文件'));
+        }, 'image/png');
+    });
+}
+
 function getTemplateHTML(data) {
     const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
     const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
