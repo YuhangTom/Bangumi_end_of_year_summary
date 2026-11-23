@@ -126,7 +126,8 @@
                             placeholder="截至该年看过">
                     </div>
                 </div>
-                <p id="sync-status" class="text-xs text-gray-500 mt-2 italic h-4"></p>
+                <p class="text-xs text-gray-400 mt-2">同步仅统计可见的「看过」收藏，按收藏更新时间估算，数字可手动调整。</p>
+                <p id="sync-status" class="text-xs text-gray-400 mt-1 min-h-[1rem]" role="status"></p>
                 <p class="text-xs text-green-500 mt-1 hidden" id="save-indicator">已自动保存草稿</p>
             </section>
 
@@ -288,6 +289,7 @@
 
     <div id="render-stage" class="absolute top-0 left-[-9999px] z-[-1] w-[900px] bg-gray-900 text-white"></div>
 
+    <script src="src/bangumi.js"></script>
     <script>
         // --- GLOBAL SCOPE VARIABLES ---
         var episodeCounter = 0;
@@ -372,6 +374,7 @@
             const loader = document.getElementById('generation-loader');
             const renderStage = document.getElementById('render-stage');
             const syncStatus = document.getElementById('sync-status');
+            const defaultAvatar = inputs.avatar.src;
 
             // --- Helper: Update Image Display ---
             function updateImageDisplay(id, url) {
@@ -386,9 +389,10 @@
             }
 
             // --- State Management ---
-            function saveState() {
+            function saveState(inputOverrides = {}) {
                 const state = { inputs: {}, episodes: [] };
                 document.querySelectorAll('.save-target').forEach(el => state.inputs[el.id] = el.value);
+                Object.assign(state.inputs, inputOverrides);
                 document.querySelectorAll('.episode-entry').forEach((entry) => {
                     const id = entry.id.split('-')[1];
                     const animeId = `ep-anime-${id}`;
@@ -426,94 +430,58 @@
             });
 
             // --- Sync Logic ---
-            async function fetchUserStats(username, targetYear, currentTotal) {
-                let finishedThisYear = 0;
-                let newShowsFinished = 0;
-                let futureCount = 0; // Count items watched after the target year
-                const limit = 50;
-                let page = 0;
-                let hasMore = true;
-                const maxPages = 100;
-                const targetYearInt = parseInt(targetYear, 10);
-
-                while (hasMore && page < maxPages) {
-                    try {
-                        if (syncStatus) syncStatus.textContent = `正在扫描第 ${page + 1} 页看过...`;
-                        const offset = page * limit;
-                        const res = await fetch(`https://api.bgm.tv/v0/users/${username}/collections?subject_type=2&type=2&limit=${limit}&offset=${offset}`);
-                        if (!res.ok) break;
-                        const data = await res.json();
-                        if (data.data.length === 0) { hasMore = false; break; }
-
-                        for (const item of data.data) {
-                            const updated = item.updated_at || "";
-                            const itemYearStr = updated.substring(0, 4);
-                            const itemYearInt = parseInt(itemYearStr, 10);
-
-                            if (itemYearInt > targetYearInt) {
-                                futureCount++; // Increment count for future items
-                                continue;
-                            }
-                            else if (itemYearInt === targetYearInt) {
-                                finishedThisYear++;
-                                const airDate = item.subject?.date || "";
-                                if (airDate.startsWith(targetYear)) { newShowsFinished++; }
-                            } else if (itemYearInt < targetYearInt) { hasMore = false; break; }
-                        }
-                        if (data.data.length < limit) hasMore = false;
-                        page++;
-                    } catch (e) { console.error(e); break; }
+            const syncButton = document.getElementById('sync-user-btn');
+            syncButton.addEventListener('click', async () => {
+                const username = inputs.username.value.trim();
+                const year = inputs.year.value;
+                if (!username) {
+                    syncStatus.textContent = '请输入 Bangumi 用户名';
+                    return;
+                }
+                if (!/^[1-9]\d{3}$/.test(year)) {
+                    syncStatus.textContent = '请输入四位年份';
+                    return;
                 }
 
-                // Calculate total up to end of target year: Current Total - Future Watched
-                const totalUpToYear = currentTotal - futureCount;
-                return { finishedThisYear, newShowsFinished, totalUpToYear };
-            }
-
-            document.getElementById('sync-user-btn').addEventListener('click', async () => {
-                const username = inputs.username.value.trim();
-                const targetYear = inputs.year.value.toString();
-                if (!username) { alert("请输入 Bangumi 用户名"); return; }
-
-                const btn = document.getElementById('sync-user-btn');
-                const btnText = btn.querySelector('.btn-text');
-                const loader = btn.querySelector('.loader');
+                const countFields = [inputs.watched, inputs.watching, inputs.total];
+                const previousCounts = countFields.map(field => field.value);
+                const btnText = syncButton.querySelector('.btn-text');
+                const loader = syncButton.querySelector('.loader');
                 btnText.textContent = "同步中...";
+                syncStatus.textContent = '正在读取 Bangumi 用户资料...';
                 loader.classList.remove('hidden');
-                btn.disabled = true;
+                syncButton.disabled = true;
 
                 try {
-                    // Profile
-                    const userRes = await fetch(`https://api.bgm.tv/v0/users/${username}`);
-                    if (!userRes.ok) throw new Error("用户未找到");
-                    const userData = await userRes.json();
+                    const recap = await fetchBangumiRecap(username, year, offset => {
+                        syncStatus.textContent = `正在扫描看过的动画（已读取 ${offset} 条）...`;
+                    });
+                    if (inputs.username.value.trim() !== username || inputs.year.value !== year ||
+                        countFields.some((field, index) => field.value !== previousCounts[index])) {
+                        syncStatus.textContent = '同步期间表单已修改，请重新同步';
+                        return;
+                    }
 
-                    inputs.nickname.value = userData.nickname;
-                    inputs.avatar.src = userData.avatar.large;
-                    inputs.avatarHidden.value = userData.avatar.large;
-
-                    // Total (Get current live total)
-                    const totalRes = await fetch(`https://api.bgm.tv/v0/users/${username}/collections?subject_type=2&type=2&limit=1`);
-                    const totalData = await totalRes.json();
-                    const currentTotal = totalData.total || 0;
-
-                    // Stats (Pass currentTotal to function)
-                    const stats = await fetchUserStats(username, targetYear, currentTotal);
-
-                    inputs.watched.value = stats.finishedThisYear;
-                    inputs.watching.value = stats.newShowsFinished;
-                    inputs.total.value = stats.totalUpToYear; // Set the calculated historical total
-
+                    const syncedValues = {
+                        [inputs.nickname.id]: recap.nickname,
+                        [inputs.avatarHidden.id]: recap.avatar,
+                        [inputs.watched.id]: String(recap.finishedThisYear),
+                        [inputs.watching.id]: String(recap.newShowsFinished),
+                        [inputs.total.id]: String(recap.totalUpToYear)
+                    };
+                    saveState(syncedValues);
+                    for (const [id, value] of Object.entries(syncedValues)) {
+                        document.getElementById(id).value = value;
+                    }
+                    inputs.avatar.src = recap.avatar || defaultAvatar;
                     calculateRewatched();
-                    saveState();
                     syncStatus.textContent = "同步完成！";
                 } catch (error) {
-                    syncStatus.textContent = "同步失败: " + error.message;
+                    syncStatus.textContent = `同步失败：${error.message}`;
                 } finally {
                     btnText.textContent = "同步数据";
                     loader.classList.add('hidden');
-                    btn.disabled = false;
-                    setTimeout(() => { syncStatus.textContent = ""; }, 5000);
+                    syncButton.disabled = false;
                 }
             });
 
