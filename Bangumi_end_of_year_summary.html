@@ -222,13 +222,13 @@
         </main>
     </div>
 
-    <div id="smart-modal"
+    <div id="smart-modal" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title"
         class="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50 hidden backdrop-blur-sm">
         <div
             class="bg-gray-800 rounded-xl shadow-2xl w-full max-w-lg border border-gray-700 transform transition-all scale-100">
             <div class="p-5 border-b border-gray-700 flex justify-between items-center bg-gray-800 rounded-t-xl">
-                <h3 class="text-xl font-bold text-white">添加条目内容</h3>
-                <button
+                <h3 id="entry-modal-title" class="text-xl font-bold text-white">添加条目内容</h3>
+                <button type="button" aria-label="关闭条目编辑"
                     class="close-modal-btn text-gray-400 hover:text-white text-2xl leading-none transition">&times;</button>
             </div>
             <div class="p-6">
@@ -263,16 +263,18 @@
                     </div>
                     <p id="api-error" class="text-red-400 text-sm mt-2 empty:mt-0" role="alert"></p>
                 </div>
-                <div id="tab-manual" class="tab-content space-y-4 hidden">
-                    <input type="text" id="manual-name"
+                <form id="tab-manual" class="tab-content space-y-4 hidden">
+                    <label class="sr-only" for="manual-name">名称</label>
+                    <input type="text" id="manual-name" pattern=".*\S.*" required
                         class="w-full bg-gray-700 border border-gray-600 rounded-md p-2.5 text-white" placeholder="名称">
-                    <input type="text" id="manual-image-url"
+                    <label class="sr-only" for="manual-image-url">图片链接</label>
+                    <input type="text" id="manual-image-url" pattern=".*\S.*" required
                         class="w-full bg-gray-700 border border-gray-600 rounded-md p-2.5 text-white"
                         placeholder="图片URL">
-                    <div class="pt-2 text-right"><button id="manual-confirm-btn"
+                    <div class="pt-2 text-right"><button id="manual-confirm-btn" type="submit"
                             class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-md transition">确认添加</button>
                     </div>
-                </div>
+                </form>
             </div>
         </div>
     </div>
@@ -334,6 +336,30 @@
                 'music-artist': { label: '歌手', type: 'person' },
             };
 
+            function pickEditorHTML(id, label, type, episode = false) {
+                const trigger = `data-target-id="${id}" data-api-type="${type}"`;
+                return `
+                    <button type="button" id="pick-cover-${id}" class="manual-trigger group relative flex w-full ${episode ? 'h-24' : 'h-40'} items-center justify-center overflow-hidden rounded-md border border-gray-700 focus-visible:ring-2 focus-visible:ring-indigo-400"
+                        ${trigger} data-label="${label}" aria-label="添加 ${label}">
+                        <span id="img-container-${id}" class="hidden h-full w-full items-center justify-center flex">
+                            <img id="img-${id}" alt="" class="max-h-full max-w-full" style="width:auto;height:auto;">
+                        </span>
+                        <span id="placeholder-${id}" class="absolute inset-0 flex flex-col items-center justify-center bg-gray-800/30 text-gray-400 group-hover:text-indigo-400">
+                            <span id="pick-add-icon-${id}" class="text-2xl leading-none" aria-hidden="true">+</span>
+                            <span id="pick-placeholder-text-${id}" class="text-xs">点击添加</span>
+                        </span>
+                    </button>
+                    <div id="pick-details-${id}" class="hidden mt-2">
+                        <p id="pick-title-${id}" class="title-text text-sm font-medium text-gray-200"></p>
+                        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                            <button type="button" class="manual-trigger py-1 text-indigo-300 hover:underline" ${trigger} aria-label="编辑 ${label}">编辑</button>
+                            ${episode ? '' : `<button type="button" class="py-1 text-red-300 hover:underline" data-remove-pick="${id}" aria-label="移除 ${label}">移除</button>`}
+                        </div>
+                    </div>
+                    <input type="hidden" id="data-name-${id}" class="save-target">
+                    <input type="hidden" id="data-img-${id}" class="save-target">`;
+            }
+
             // Init Manual Containers
             document.querySelectorAll('.manual-container').forEach(container => {
                 const id = container.id;
@@ -341,19 +367,8 @@
                 if (!config) return;
                 const showLabel = !container.dataset.labelHidden;
                 container.innerHTML = `
-                    ${showLabel ? `<label class="block text-sm font-medium text-gray-400 mb-1">${config.label}</label>` : ''}
-                    <div class="relative manual-trigger group" data-target-id="${id}" data-api-type="${config.type}">
-                        <div class="w-full h-40 bg-transparent rounded-md overflow-hidden border border-gray-700 flex items-center justify-center relative">
-                            <div id="img-container-${id}" class="w-full h-full hidden flex items-center justify-center">
-                                <img id="img-${id}" class="save-target-img max-w-full max-h-full" style="width: auto; height: auto;">
-                            </div>
-                            <div id="placeholder-${id}" class="absolute inset-0 flex flex-col items-center justify-center text-gray-500 group-hover:text-indigo-400 transition-colors bg-gray-800/30">
-                                 <svg class="w-8 h-8 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                                 <span class="text-xs">点击添加</span>
-                            </div>
-                        </div>
-                        <input type="hidden" id="data-name-${id}" class="save-target"><input type="hidden" id="data-img-${id}" class="save-target">
-                    </div>`;
+                    ${showLabel ? `<span class="block text-sm font-medium text-gray-400 mb-1">${config.label}</span>` : ''}
+                    ${pickEditorHTML(id, config.label, config.type)}`;
             });
 
             // Input Elements
@@ -388,26 +403,44 @@
             const apiPreview = document.getElementById('api-preview');
             const apiPreviewImage = document.getElementById('api-preview-img');
             const apiError = document.getElementById('api-error');
+            const manualName = document.getElementById('manual-name');
+            const manualImage = document.getElementById('manual-image-url');
             let drafts = new Map();
             let activeDraftId = createRecapDraftId();
             let hasUnsavedDraft = false;
             let invalidCountField = null;
             let currentTargetId = null;
+            let entryOpener = null;
             let currentApiType = 'subject';
             let tempApiData = null;
             let entryLookup = null;
 
-            // --- Helper: Update Image Display ---
-            function updateImageDisplay(id, url) {
+            function renderPick(id) {
+                const cover = document.getElementById(`pick-cover-${id}`);
+                if (!cover) return;
+
+                const name = document.getElementById(`data-name-${id}`).value;
+                const url = document.getElementById(`data-img-${id}`).value;
+                const filled = Boolean(name || url);
                 const img = document.getElementById(`img-${id}`);
-                const container = document.getElementById(`img-container-${id}`);
-                const ph = document.getElementById(`placeholder-${id}`);
-                if (img && container && ph) {
+
+                if (img.getAttribute('src') !== (url || null)) {
                     if (url) img.src = url;
                     else img.removeAttribute('src');
-                    container.classList.toggle('hidden', !url);
-                    ph.classList.toggle('hidden', Boolean(url));
                 }
+                document.getElementById(`img-container-${id}`).classList.toggle('hidden', !url);
+                document.getElementById(`placeholder-${id}`).classList.toggle('hidden', Boolean(url));
+                document.getElementById(`pick-add-icon-${id}`).classList.toggle('hidden', filled);
+                document.getElementById(`pick-placeholder-text-${id}`).textContent = filled ? '无封面' : '点击添加';
+                document.getElementById(`pick-title-${id}`).textContent = name || '未命名条目';
+                document.getElementById(`pick-details-${id}`).classList.toggle('hidden', !filled);
+                cover.setAttribute('aria-label', filled ? `打开 ${cover.dataset.label} 编辑器` : `添加 ${cover.dataset.label}`);
+            }
+
+            function setPick(id, name, img) {
+                document.getElementById(`data-name-${id}`).value = name;
+                document.getElementById(`data-img-${id}`).value = img;
+                renderPick(id);
             }
 
             // --- State Management ---
@@ -473,10 +506,8 @@
             function restoreDraft(state) {
                 draftFields.forEach(el => {
                     el.value = state.inputs[el.id] ?? (el === inputs.year ? currentYear : '');
-                    if (el.id.startsWith('data-img-')) {
-                        updateImageDisplay(el.id.slice('data-img-'.length), el.value);
-                    }
                 });
+                Object.keys(itemConfig).forEach(renderPick);
                 inputs.avatar.src = inputs.avatarHidden.value || defaultAvatar;
                 episodesContainer.replaceChildren();
                 state.episodes.forEach(episode => addEpisode(episode));
@@ -878,30 +909,21 @@
                 entry.id = `episode-${uniqueId}`;
                 entry.innerHTML = `
                     <div class="w-1/3 manual-container">
-                        <label class="block text-xs font-medium text-gray-400 mb-1">动画</label>
-                        <div class="relative manual-trigger group" data-target-id="${animeId}" data-api-type="subject">
-                            <div class="w-full h-24 bg-transparent rounded-md overflow-hidden border border-gray-700 flex items-center justify-center relative">
-                                <div id="img-container-${animeId}" class="w-full h-full hidden flex items-center justify-center">
-                                    <img id="img-${animeId}" class="save-target-img max-w-full max-h-full" style="width: auto; height: auto;">
-                                </div>
-                                <div id="placeholder-${animeId}" class="absolute inset-0 flex flex-col items-center justify-center cursor-pointer border border-dashed border-gray-500 text-gray-500 hover:border-indigo-500"><span class="text-xs">添加</span></div>
-                            </div>
-                            <input type="hidden" id="data-name-${animeId}" class="save-target"><input type="hidden" id="data-img-${animeId}" class="save-target">
-                        </div>
+                        <span class="block text-xs font-medium text-gray-400 mb-1">动画</span>
+                        ${pickEditorHTML(animeId, '单集动画', 'subject', true)}
                     </div>
                     <div class="flex-1">
                         <label for="ep-number-${uniqueId}" class="block text-xs font-medium text-gray-400 mb-1">集数</label>
                         <input type="number" id="ep-number-${uniqueId}" class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-sm" placeholder="Ep.">
-                        <button type="button" class="text-red-400 text-xs mt-2 hover:underline">删除</button>
+                        <button type="button" class="text-red-300 text-xs mt-2 hover:underline" data-remove-episode>删除单集</button>
                     </div>`;
                 episodesContainer.appendChild(entry);
-                entry.querySelector(`#data-name-${animeId}`).value = data.name ?? '';
-                entry.querySelector(`#data-img-${animeId}`).value = data.img ?? '';
+                setPick(animeId, data.name ?? '', data.img ?? '');
                 entry.querySelector(`#ep-number-${uniqueId}`).value = data.number ?? '';
-                updateImageDisplay(animeId, data.img);
-                entry.querySelector('button').addEventListener('click', () => {
+                entry.querySelector('[data-remove-episode]').addEventListener('click', () => {
                     entry.remove();
                     autosaveDraft();
+                    document.getElementById('add-episode-btn').focus();
                 });
             }
             document.getElementById('add-episode-btn').addEventListener('click', () => { addEpisode(); autosaveDraft(); });
@@ -921,10 +943,12 @@
                 setEntryLookupLoading(false);
             }
 
-            function closeEntryModal() {
+            function closeEntryModal(restoreFocus = false) {
                 resetEntryLookup();
                 currentTargetId = null;
                 smartModal.classList.add('hidden');
+                if (restoreFocus) entryOpener?.focus();
+                entryOpener = null;
             }
 
             function selectEntryTab(tab) {
@@ -941,26 +965,43 @@
 
             function saveEntry(name, img) {
                 if (!currentTargetId) return;
-                document.getElementById(`data-name-${currentTargetId}`).value = name;
-                document.getElementById(`data-img-${currentTargetId}`).value = img;
-                updateImageDisplay(currentTargetId, img);
+                setPick(currentTargetId, name, img);
                 autosaveDraft();
-                closeEntryModal();
+                closeEntryModal(true);
             }
 
-            document.querySelectorAll('.close-modal-btn').forEach(button => button.addEventListener('click', closeEntryModal));
+            document.querySelectorAll('.close-modal-btn').forEach(button => button.addEventListener('click', () => closeEntryModal(true)));
+            smartModal.addEventListener('keydown', event => {
+                if (event.key === 'Escape') closeEntryModal(true);
+            });
             document.getElementById('close-result-modal').addEventListener('click', () => summaryModal.classList.add('hidden'));
             document.body.addEventListener('click', (e) => {
+                const remove = e.target.closest('[data-remove-pick]');
+                if (remove) {
+                    const id = remove.dataset.removePick;
+                    setPick(id, '', '');
+                    autosaveDraft();
+                    document.getElementById(`pick-cover-${id}`).focus();
+                    return;
+                }
+
                 const trigger = e.target.closest('.manual-trigger');
                 if (trigger) {
+                    entryOpener = trigger;
                     currentTargetId = trigger.dataset.targetId;
                     currentApiType = trigger.dataset.apiType || 'subject';
                     resetEntryLookup();
                     apiInput.value = '';
                     apiInput.placeholder = `粘贴 Bangumi ${BANGUMI_ENTRY_TYPES[currentApiType].label}链接或输入数字 ID`;
-                    selectEntryTab('id');
+                    manualName.value = document.getElementById(`data-name-${currentTargetId}`).value;
+                    manualImage.value = document.getElementById(`data-img-${currentTargetId}`).value;
+                    const editing = Boolean(manualName.value || manualImage.value);
+                    manualImage.required = !editing;
+                    document.getElementById('entry-modal-title').textContent = editing ? '编辑条目内容' : '添加条目内容';
+                    document.getElementById('manual-confirm-btn').textContent = editing ? '保存修改' : '确认添加';
+                    selectEntryTab(editing ? 'manual' : 'id');
                     smartModal.classList.remove('hidden');
-                    apiInput.focus();
+                    (editing ? manualName : apiInput).focus();
                 }
             });
             document.querySelectorAll('.tab-btn').forEach(button => {
@@ -997,10 +1038,12 @@
             document.getElementById('confirm-api-btn').addEventListener('click', () => {
                 if (tempApiData) saveEntry(tempApiData.name, tempApiData.img);
             });
-            document.getElementById('manual-confirm-btn').addEventListener('click', () => {
-                const name = document.getElementById('manual-name').value;
-                const img = document.getElementById('manual-image-url').value;
-                if (name && img) saveEntry(name, img);
+            document.getElementById('tab-manual').addEventListener('submit', event => {
+                event.preventDefault();
+                const img = manualImage.value.trim();
+                if (manualName.value.trim() && (img || !manualImage.required)) {
+                    saveEntry(manualName.value, img);
+                }
             });
 
             loadInitialDraft();
