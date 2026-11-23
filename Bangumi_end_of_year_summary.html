@@ -267,10 +267,10 @@
                     <label class="sr-only" for="manual-name">名称</label>
                     <input type="text" id="manual-name" pattern=".*\S.*" required
                         class="w-full bg-gray-700 border border-gray-600 rounded-md p-2.5 text-white" placeholder="名称">
-                    <label class="sr-only" for="manual-image-url">图片链接</label>
-                    <input type="text" id="manual-image-url" pattern=".*\S.*" required
+                    <label class="sr-only" for="manual-image-url">图片链接（可选）</label>
+                    <input type="text" id="manual-image-url"
                         class="w-full bg-gray-700 border border-gray-600 rounded-md p-2.5 text-white"
-                        placeholder="图片URL">
+                        placeholder="图片链接（可选）">
                     <div class="pt-2 text-right"><button id="manual-confirm-btn" type="submit"
                             class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-md transition">确认添加</button>
                     </div>
@@ -692,7 +692,7 @@
                     rewatched: counts.rewatched ?? '—',
                     total: counts.total ?? '—',
                     nickname: inputs.nickname.value || inputs.username.value,
-                    avatar: inputs.avatar.src,
+                    avatar: inputs.avatarHidden.value,
                     items: {},
                     episodes: []
                 };
@@ -757,9 +757,15 @@
 
             // --- HTML Template ---
             function getTemplateHTML(data) {
-                const toCors = (url) => url && !url.includes('placehold') && !url.startsWith('data')
-                    ? `https://images.weserv.nl/?url=${encodeURIComponent(url)}&output=webp&w=400`
-                    : (url || 'https://placehold.co/300x400/1f2937/374151?text=Empty');
+                const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+                const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
+                const posterArtwork = url => {
+                    if (!url) return '<span class="h-full w-full rounded-md bg-gray-700/40" aria-hidden="true"></span>';
+                    const source = url.startsWith('data:') || url.includes('placehold')
+                        ? url
+                        : `https://images.weserv.nl/?url=${encodeURIComponent(url)}&output=webp&w=400`;
+                    return `<img src="${escapeHTML(source)}" alt="" class="max-w-full max-h-full" style="width: auto; height: auto;" crossorigin="anonymous">`;
+                };
 
                 // MODIFIED cardItem: Moves label OUTSIDE and ABOVE the bg-gray-800 card
                 const cardItem = (id, label = null) => {
@@ -774,10 +780,10 @@
                         ${labelHTML}
                         <div class="flex flex-col items-center bg-gray-800 rounded-lg p-3 border border-gray-700 flex-1">
                             <div class="w-full h-52 rounded-md overflow-hidden flex items-center justify-center mb-2 bg-transparent relative">
-                                <img src="${toCors(item?.img)}" class="max-w-full max-h-full" style="width: auto; height: auto;" crossorigin="anonymous">
+                                ${posterArtwork(item?.img)}
                             </div>
                             <div class="min-h-[2.5rem] flex items-center justify-center w-full">
-                                <p class="text-sm font-bold text-center leading-tight text-gray-200 title-text w-full">${item?.name || '-'}</p>
+                                <p class="text-sm font-bold text-center leading-tight text-gray-200 title-text w-full">${escapeHTML(item?.name || '-')}</p>
                             </div>
                         </div>
                     </div>`;
@@ -788,7 +794,7 @@
                     const i1 = data.items['cp-1'], i2 = data.items['cp-2'];
                     const n1 = i1?.name || '';
                     const n2 = i2?.name || '';
-                    const cpName = (n1 && n2) ? `${n1} x ${n2}` : 'CP';
+                    const cpName = [n1, n2].filter(Boolean).join(' x ') || 'CP';
 
                     const labelHTML = label
                         ? `<div class="mb-1 text-xs font-bold text-gray-400 uppercase tracking-wider">${label}</div>`
@@ -800,14 +806,14 @@
                         <div class="bg-gray-800 rounded-lg p-3 border border-gray-700 flex flex-col items-center justify-between flex-1">
                             <div class="flex justify-center items-end h-52 w-full px-0 gap-1">
                                 <div class="w-1/2 h-full rounded overflow-hidden flex items-center justify-center bg-transparent">
-                                    <img src="${toCors(i1?.img)}" class="max-w-full max-h-full" style="width: auto; height: auto;" crossorigin="anonymous">
+                                    ${posterArtwork(i1?.img)}
                                 </div>
                                 <div class="w-1/2 h-full rounded overflow-hidden flex items-center justify-center bg-transparent">
-                                    <img src="${toCors(i2?.img)}" class="max-w-full max-h-full" style="width: auto; height: auto;" crossorigin="anonymous">
+                                    ${posterArtwork(i2?.img)}
                                 </div>
                             </div>
                             <div class="min-h-[2.5rem] flex items-center justify-center w-full">
-                                <p class="text-sm font-bold text-center text-pink-400 w-full title-text">${cpName}</p>
+                                <p class="text-sm font-bold text-center text-pink-400 w-full title-text">${escapeHTML(cpName)}</p>
                             </div>
                         </div>
                     </div>`;
@@ -816,13 +822,13 @@
                 const epItem = (ep) => `
                     <div class="bg-gray-800 rounded-lg p-2 border border-gray-700 h-full flex flex-col">
                         <div class="w-full h-28 rounded mb-2 flex items-center justify-center overflow-hidden bg-transparent">
-                            <img src="${toCors(ep.img)}" class="max-w-full max-h-full" style="width: auto; height: auto;" crossorigin="anonymous">
+                            ${posterArtwork(ep.img)}
                         </div>
                         <div class="text-center mt-auto">
                             <div class="min-h-[2rem] flex items-center justify-center w-full">
-                                <p class="text-xs font-bold text-gray-300 title-text w-full">${ep.name}</p>
+                                <p class="text-xs font-bold text-gray-300 title-text w-full">${escapeHTML(ep.name)}</p>
                             </div>
-                            <p class="text-xs text-indigo-400 font-mono mt-1">Ep.${ep.number}</p>
+                            ${ep.number ? `<p class="text-xs text-indigo-400 font-mono mt-1">Ep.${escapeHTML(ep.number)}</p>` : ''}
                         </div>
                     </div>`;
 
@@ -831,12 +837,12 @@
                     <div class="flex items-center justify-between border-b-2 border-gray-700 pb-6 mb-8">
                         <div class="flex items-center gap-5">
                             <div class="w-24 h-24 rounded-full border-4 border-indigo-600 bg-gray-800 overflow-hidden flex items-center justify-center">
-                                <img src="${toCors(data.avatar)}" class="max-w-full max-h-full" style="width: auto; height: auto;" crossorigin="anonymous">
+                                ${posterArtwork(data.avatar)}
                             </div>
                             <div>
                                 <h1 class="text-5xl font-black tracking-tighter text-indigo-500">${data.year}</h1>
                                 <div class="text-gray-400 font-medium tracking-widest uppercase text-sm mt-4">Animation Year In Review</div>
-                                <div class="text-xl font-bold text-white">@${data.nickname}</div>
+                                <div class="text-xl font-bold text-white">@${escapeHTML(data.nickname)}</div>
                             </div>
                         </div>
                         <div class="flex gap-6 text-right">
@@ -996,7 +1002,6 @@
                     manualName.value = document.getElementById(`data-name-${currentTargetId}`).value;
                     manualImage.value = document.getElementById(`data-img-${currentTargetId}`).value;
                     const editing = Boolean(manualName.value || manualImage.value);
-                    manualImage.required = !editing;
                     document.getElementById('entry-modal-title').textContent = editing ? '编辑条目内容' : '添加条目内容';
                     document.getElementById('manual-confirm-btn').textContent = editing ? '保存修改' : '确认添加';
                     selectEntryTab(editing ? 'manual' : 'id');
@@ -1040,9 +1045,8 @@
             });
             document.getElementById('tab-manual').addEventListener('submit', event => {
                 event.preventDefault();
-                const img = manualImage.value.trim();
-                if (manualName.value.trim() && (img || !manualImage.required)) {
-                    saveEntry(manualName.value, img);
+                if (manualName.value.trim()) {
+                    saveEntry(manualName.value, manualImage.value.trim());
                 }
             });
 

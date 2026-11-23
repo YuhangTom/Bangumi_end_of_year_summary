@@ -7,7 +7,7 @@ const BANGUMI_ENTRY_TYPES = {
 };
 
 async function fetchBangumiJson(path, errorMessage, signal) {
-    const response = await fetch(BANGUMI_API + path, { signal });
+    const response = await fetch(BANGUMI_API + path, { method: 'GET', credentials: 'omit', signal });
     if (!response.ok) {
         throw new Error(`${errorMessage}（HTTP ${response.status}）`);
     }
