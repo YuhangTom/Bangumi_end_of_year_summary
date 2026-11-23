@@ -233,51 +233,39 @@
             </div>
             <div class="p-6">
                 <div class="flex flex-wrap gap-x-2 border-b border-gray-700 mb-4">
-                    <button type="button" class="tab-btn px-3 py-2 text-indigo-400 border-b-2 border-indigo-500 font-medium"
-                        data-tab="id">链接或 ID</button>
-                    <button type="button" class="tab-btn px-3 py-2 text-gray-400 hover:text-gray-200"
-                        data-tab="search">按名称搜索</button>
                     <button type="button" id="collection-tab" class="tab-btn hidden px-3 py-2 text-gray-400 hover:text-gray-200"
                         data-tab="collection">我的收藏</button>
+                    <button type="button" class="tab-btn px-3 py-2 text-indigo-400 border-b-2 border-indigo-500 font-medium"
+                        data-tab="search">按名称搜索</button>
+                    <button type="button" class="tab-btn px-3 py-2 text-gray-400 hover:text-gray-200"
+                        data-tab="lookup">链接或 ID</button>
                     <button type="button" class="tab-btn px-3 py-2 text-gray-400 hover:text-gray-200" data-tab="manual">手动输入</button>
                 </div>
-                <div id="tab-id" class="tab-content">
-                    <form id="api-lookup-form" class="flex gap-2">
-                        <label for="api-id-input" class="sr-only">Bangumi 链接或数字 ID</label>
-                        <input type="text" id="api-id-input" aria-describedby="api-error"
-                            autocomplete="off" autocapitalize="off" spellcheck="false"
-                            class="min-w-0 flex-1 bg-gray-700 border border-gray-600 rounded-md p-2.5 focus:ring-2 focus:ring-indigo-500 text-white"
-                            placeholder="粘贴 Bangumi 链接或输入数字 ID">
-                        <button id="fetch-api-btn" type="submit"
-                            class="shrink-0 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-4 rounded-md font-medium transition flex items-center">获取
-                            <span id="api-loader" class="loader ml-2 hidden" aria-hidden="true"
-                                style="width: 16px; height: 16px; border-width: 2px;"></span>
-                        </button>
-                    </form>
-                    <div id="api-preview"
-                        class="hidden mt-4 p-3 bg-gray-700/50 rounded-lg flex gap-3 items-center border border-gray-600">
-                        <div class="w-12 h-16 flex items-center justify-center overflow-hidden bg-gray-900">
-                            <img id="api-preview-img" alt="" class="max-w-full max-h-full" style="width:auto;height:auto;">
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p id="api-preview-title" class="font-bold text-white truncate"></p>
-                        </div>
-                        <button id="confirm-api-btn"
-                            class="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded text-sm">使用</button>
-                    </div>
-                    <p id="api-error" class="text-red-400 text-sm mt-2 empty:mt-0" role="alert"></p>
-                </div>
-                <div id="tab-search" class="tab-content hidden">
-                    <form id="name-search-form" class="flex gap-2">
-                        <label for="name-search-input" class="sr-only">搜索名称</label>
-                        <input type="search" id="name-search-input" required maxlength="100" autocomplete="off"
+                <div id="tab-search" class="tab-content">
+                    <form id="entry-search-form" class="flex gap-2">
+                        <label for="entry-search-input" class="sr-only">搜索名称</label>
+                        <input type="search" id="entry-search-input" required maxlength="100" autocomplete="off"
+                            aria-describedby="entry-search-status"
                             class="min-w-0 flex-1 rounded-md border border-gray-600 bg-gray-700 p-2.5 text-white focus:ring-2 focus:ring-indigo-500"
                             placeholder="输入名称">
-                        <button type="submit" id="name-search-submit"
+                        <button type="submit"
                             class="shrink-0 rounded-md bg-indigo-600 px-4 font-medium text-white hover:bg-indigo-700 disabled:opacity-60">搜索</button>
                     </form>
-                    <p id="name-search-status" class="mt-2 text-sm text-gray-400 empty:mt-0" role="status"></p>
-                    <ul id="name-search-results" class="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1"></ul>
+                    <p id="entry-search-status" class="mt-2 text-sm text-gray-400 empty:mt-0" role="status"></p>
+                    <ul id="entry-search-results" class="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1"></ul>
+                </div>
+                <div id="tab-lookup" class="tab-content hidden">
+                    <form id="entry-lookup-form" class="flex gap-2">
+                        <label for="entry-lookup-input" class="sr-only">Bangumi 链接或数字 ID</label>
+                        <input type="text" id="entry-lookup-input" required autocomplete="off" autocapitalize="off" spellcheck="false"
+                            aria-describedby="entry-lookup-status"
+                            class="min-w-0 flex-1 rounded-md border border-gray-600 bg-gray-700 p-2.5 text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder="粘贴 Bangumi 链接或输入数字 ID">
+                        <button type="submit"
+                            class="shrink-0 rounded-md bg-indigo-600 px-4 font-medium text-white hover:bg-indigo-700 disabled:opacity-60">获取</button>
+                    </form>
+                    <p id="entry-lookup-status" class="mt-2 text-sm text-gray-400 empty:mt-0" role="status"></p>
+                    <ul id="entry-lookup-results" class="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1"></ul>
                 </div>
                 <div id="tab-collection" class="tab-content hidden">
                     <p id="collection-note" class="text-sm text-gray-400" role="status"></p>
@@ -446,20 +434,12 @@
             const draftFields = document.querySelectorAll('.save-target');
             const draftSelect = document.getElementById('recap-draft');
             const draftStatus = document.getElementById('draft-status');
-            const apiInput = document.getElementById('api-id-input');
-            const apiSubmit = document.getElementById('fetch-api-btn');
-            const apiLoader = document.getElementById('api-loader');
-            const apiPreview = document.getElementById('api-preview');
-            const apiPreviewImage = document.getElementById('api-preview-img');
-            const apiError = document.getElementById('api-error');
             const collectionTab = document.getElementById('collection-tab');
             const collectionNote = document.getElementById('collection-note');
             const collectionList = document.getElementById('collection-list');
             const entryChoiceRow = document.getElementById('entry-choice-row');
-            const searchInput = document.getElementById('name-search-input');
-            const searchSubmit = document.getElementById('name-search-submit');
-            const searchStatus = document.getElementById('name-search-status');
-            const searchResults = document.getElementById('name-search-results');
+            const nameSearch = bindEntryQuery('entry-search');
+            const linkLookup = bindEntryQuery('entry-lookup', true);
             const manualForm = document.getElementById('tab-manual');
             const manualName = document.getElementById('manual-name');
             const manualImage = document.getElementById('manual-image-url');
@@ -477,9 +457,6 @@
             let entryOpener = null;
             let currentApiType = 'subject';
             let currentSubjectType = null;
-            let tempApiData = null;
-            let entryLookup = null;
-            let nameSearch = null;
             let posterGeneration = null;
             let posterURL = null;
             let manualArtwork = null;
@@ -921,21 +898,6 @@
             }
             document.getElementById('add-episode-btn').addEventListener('click', () => { addEpisode(); autosaveDraft(); });
 
-            function setEntryLookupLoading(loading) {
-                apiSubmit.disabled = loading;
-                apiLoader.classList.toggle('hidden', !loading);
-            }
-
-            function resetEntryLookup() {
-                entryLookup?.abort();
-                entryLookup = null;
-                tempApiData = null;
-                apiPreview.classList.add('hidden');
-                apiPreviewImage.removeAttribute('src');
-                apiError.textContent = '';
-                setEntryLookupLoading(false);
-            }
-
             function showManualArtwork(artwork) {
                 if (manualArtwork?.url) URL.revokeObjectURL(manualArtwork.url);
                 manualArtwork = artwork;
@@ -1007,8 +969,7 @@
             }
 
             function closeEntryModal(restoreFocus = false) {
-                resetEntryLookup();
-                resetNameSearch();
+                resetEntryQueries();
                 resetManualArtwork();
                 collectionList.replaceChildren();
                 currentTargetId = null;
@@ -1030,12 +991,76 @@
                 if (tab === 'collection') renderCollectionShortlist();
             }
 
-            function resetNameSearch() {
-                nameSearch?.abort();
-                nameSearch = null;
-                searchResults.replaceChildren();
-                searchStatus.textContent = '';
-                searchSubmit.disabled = false;
+            function resetEntryQueries() {
+                for (const query of [nameSearch, linkLookup]) {
+                    query.input.value = '';
+                    query.reset();
+                }
+            }
+
+            function bindEntryQuery(id, lookup = false) {
+                const form = document.getElementById(`${id}-form`);
+                const input = document.getElementById(`${id}-input`);
+                const status = document.getElementById(`${id}-status`);
+                const results = document.getElementById(`${id}-results`);
+                const submit = form.querySelector('button[type="submit"]');
+                let pending = null;
+
+                function reset() {
+                    pending?.abort();
+                    pending = null;
+                    results.replaceChildren();
+                    status.textContent = '';
+                    submit.disabled = false;
+                }
+
+                input.addEventListener('input', reset);
+                form.addEventListener('submit', async event => {
+                    event.preventDefault();
+                    if (!currentTargetId || pending) return;
+                    reset();
+                    const query = input.value.trim();
+                    if (!query) {
+                        status.textContent = lookup ? '请输入 Bangumi 链接或数字 ID。' : '请输入要搜索的名称。';
+                        return;
+                    }
+                    if (!lookup && looksLikeEntryLink(query)) {
+                        status.textContent = '请在「链接或 ID」中查询链接。';
+                        return;
+                    }
+
+                    const request = new AbortController();
+                    pending = request;
+                    submit.disabled = true;
+                    status.textContent = lookup ? '正在获取条目…' : '正在搜索…';
+                    const timeout = setTimeout(() => request.abort(), 8000);
+                    try {
+                        const entries = lookup
+                            ? [await fetchBangumiEntry(query, currentApiType, request.signal)]
+                            : await searchBangumiEntries(query, currentApiType, currentSubjectType, request.signal);
+                        if (pending !== request) return;
+                        appendEntryChoices(results, entries, entry => saveEntry(entry.name, entry.img));
+                        status.textContent = entries.length
+                            ? `显示 ${entries.length} 个结果。`
+                            : '没有匹配的结果。试试其他名称，或使用链接或 ID。';
+                    } catch (error) {
+                        if (pending !== request) return;
+                        if (request.signal.aborted) {
+                            status.textContent = '查询超时，请重试，也可以手动输入。';
+                        } else if (lookup && !(error instanceof TypeError)) {
+                            status.textContent = error.message;
+                        } else {
+                            status.textContent = '暂时无法查询 Bangumi。可重试，也可以手动输入。';
+                        }
+                    } finally {
+                        clearTimeout(timeout);
+                        if (pending === request) {
+                            pending = null;
+                            submit.disabled = false;
+                        }
+                    }
+                });
+                return { input, reset };
             }
 
             function getCollectionShortlist() {
@@ -1115,13 +1140,10 @@
                     currentTargetId = trigger.dataset.targetId;
                     currentApiType = trigger.dataset.apiType || 'subject';
                     currentSubjectType = Number(trigger.dataset.subjectType) || null;
-                    resetEntryLookup();
-                    resetNameSearch();
-                    apiInput.value = '';
-                    searchInput.value = '';
-                    apiInput.placeholder = `粘贴 Bangumi ${BANGUMI_ENTRY_TYPES[currentApiType].label}链接或输入数字 ID`;
+                    resetEntryQueries();
                     const searchLabel = { 2: '动画', 3: '音乐' }[currentSubjectType] ?? BANGUMI_ENTRY_TYPES[currentApiType].label;
-                    searchInput.placeholder = `输入${searchLabel}名称`;
+                    nameSearch.input.placeholder = `输入${searchLabel}名称`;
+                    linkLookup.input.placeholder = `粘贴 Bangumi ${searchLabel}链接或输入数字 ID`;
                     manualName.value = document.getElementById(`data-name-${currentTargetId}`).value;
                     const artwork = document.getElementById(`data-img-${currentTargetId}`).value;
                     resetManualArtwork();
@@ -1136,87 +1158,20 @@
                     document.getElementById('entry-modal-title').textContent = editing ? '编辑条目内容' : '添加条目内容';
                     manualConfirm.textContent = editing ? '保存修改' : '确认添加';
                     const shortlist = fromCollection ? getCollectionShortlist() : null;
-                    const tab = editing ? 'manual' : shortlist?.entries.length ? 'collection' : 'id';
+                    const tab = editing ? 'manual' : shortlist?.entries.length ? 'collection' : 'search';
                     selectEntryTab(tab);
                     smartModal.classList.remove('hidden');
-                    const focusTarget = { manual: manualName, collection: collectionTab, id: apiInput }[tab];
+                    const focusTarget = { manual: manualName, collection: collectionTab, search: nameSearch.input }[tab];
                     focusTarget.focus();
                 }
             });
             document.querySelectorAll('.tab-btn').forEach(button => {
                 button.addEventListener('click', () => {
                     selectEntryTab(button.dataset.tab);
-                    if (button.dataset.tab === 'search') searchInput.focus();
+                    if (button.dataset.tab === 'search') nameSearch.input.focus();
+                    if (button.dataset.tab === 'lookup') linkLookup.input.focus();
                     if (button.dataset.tab === 'manual') manualName.focus();
                 });
-            });
-            searchInput.addEventListener('input', resetNameSearch);
-            document.getElementById('name-search-form').addEventListener('submit', async event => {
-                event.preventDefault();
-                if (!currentTargetId || nameSearch) return;
-                resetNameSearch();
-                const keyword = searchInput.value.trim();
-                if (!keyword) {
-                    searchStatus.textContent = '请输入要搜索的名称。';
-                    return;
-                }
-
-                const search = new AbortController();
-                nameSearch = search;
-                searchSubmit.disabled = true;
-                searchStatus.textContent = '正在搜索…';
-                const timeout = setTimeout(() => search.abort(), 8000);
-                try {
-                    const entries = await searchBangumiEntries(keyword, currentApiType, currentSubjectType, search.signal);
-                    if (nameSearch !== search) return;
-                    if (!entries.length) {
-                        searchStatus.textContent = '没有匹配的结果。试试其他名称，或使用链接或 ID。';
-                        return;
-                    }
-                    appendEntryChoices(searchResults, entries, entry => saveEntry(entry.name, entry.img));
-                    searchStatus.textContent = `显示 ${entries.length} 个结果。`;
-                } catch (error) {
-                    if (nameSearch !== search) return;
-                    const message = search.signal.aborted ? '搜索超时。' : '暂时无法搜索 Bangumi。';
-                    searchStatus.textContent = `${message}可改用链接或 ID，也可以手动输入。`;
-                } finally {
-                    clearTimeout(timeout);
-                    if (nameSearch === search) {
-                        nameSearch = null;
-                        searchSubmit.disabled = false;
-                    }
-                }
-            });
-            apiInput.addEventListener('input', resetEntryLookup);
-            document.getElementById('api-lookup-form').addEventListener('submit', async (event) => {
-                event.preventDefault();
-                if (!currentTargetId || entryLookup) return;
-                resetEntryLookup();
-                const lookup = new AbortController();
-                entryLookup = lookup;
-                setEntryLookupLoading(true);
-
-                try {
-                    const { name, img } = await fetchBangumiEntry(apiInput.value, currentApiType, lookup.signal);
-                    if (entryLookup !== lookup) return;
-                    tempApiData = { name, img };
-                    document.getElementById('api-preview-title').textContent = name;
-                    if (img) apiPreviewImage.src = `https://images.weserv.nl/?url=${encodeURIComponent(img)}&output=webp`;
-                    apiPreviewImage.classList.toggle('hidden', !img);
-                    apiPreview.classList.remove('hidden');
-                } catch (error) {
-                    if (entryLookup === lookup) {
-                        apiError.textContent = error instanceof TypeError ? '暂时无法连接 Bangumi，请稍后重试。' : error.message;
-                    }
-                } finally {
-                    if (entryLookup === lookup) {
-                        entryLookup = null;
-                        setEntryLookupLoading(false);
-                    }
-                }
-            });
-            document.getElementById('confirm-api-btn').addEventListener('click', () => {
-                if (tempApiData) saveEntry(tempApiData.name, tempApiData.img);
             });
             manualForm.addEventListener('paste', event => {
                 const clipboard = event.clipboardData;

@@ -16,6 +16,14 @@ async function fetchBangumiJson(path, errorMessage, signal) {
     return response.json();
 }
 
+function looksLikeEntryLink(reference) {
+    const value = reference.trim();
+    const host = value.split(/[/:?#]/, 1)[0].toLowerCase();
+    return BANGUMI_SITE_HOSTS.has(host) ||
+        /^(?:https?:|[a-z][a-z\d+.-]*:\/\/|\/\/)/i.test(value) ||
+        /^[a-z\d]+(?:[.-][a-z\d]+)*\.[a-z]{2,}(?::\d+)?\//i.test(value);
+}
+
 function resolveBangumiEntryId(reference, type) {
     const value = reference.trim();
     const label = BANGUMI_ENTRY_TYPES[type].label;
@@ -53,16 +61,26 @@ async function fetchBangumiEntry(reference, type, signal) {
     const id = resolveBangumiEntryId(reference, type);
     const { endpoint } = BANGUMI_ENTRY_TYPES[type];
     const entry = await fetchBangumiJson(`/${endpoint}/${id}`, '无法获取此 Bangumi 条目', signal);
-    if (typeof entry?.name !== 'string' || !entry.name.trim()) {
-        throw new Error('Bangumi 返回的条目信息不完整。');
-    }
-
-    return { name: entry.name, img: bangumiCover(entry.images) };
+    const choice = bangumiEntryChoice(entry, id, type);
+    if (!choice) throw new Error('Bangumi 返回的条目信息不完整。');
+    return choice;
 }
 
 function bangumiCover(images) {
     const image = images?.large || images?.medium || images?.common;
     return typeof image === 'string' ? image.replace(/^http:/i, 'https:') : '';
+}
+
+function bangumiEntryChoice(entry, id, type) {
+    const localized = typeof entry?.name_cn === 'string' ? entry.name_cn.trim() : '';
+    const name = (typeof entry?.name === 'string' ? entry.name.trim() : '') || localized;
+    if (!name) return null;
+
+    const year = type === 'subject' && typeof entry.date === 'string' && /^\d{4}-/.test(entry.date)
+        ? entry.date.slice(0, 4)
+        : '';
+    const details = [localized !== name ? localized : '', year, `#${id}`].filter(Boolean).join(' · ');
+    return { name, img: bangumiCover(entry.images), details };
 }
 
 async function searchBangumiEntries(reference, type, subjectType, signal) {
@@ -96,15 +114,8 @@ async function searchBangumiEntries(reference, type, subjectType, signal) {
         if (!Number.isSafeInteger(entry?.id) || entry.id <= 0 ||
             (type === 'subject' && entry.type !== subjectType)) continue;
 
-        const localized = typeof entry.name_cn === 'string' ? entry.name_cn.trim() : '';
-        const name = (typeof entry.name === 'string' ? entry.name.trim() : '') || localized;
-        if (!name) continue;
-
-        const year = type === 'subject' && typeof entry.date === 'string' && /^\d{4}-/.test(entry.date)
-            ? entry.date.slice(0, 4)
-            : '';
-        const details = [localized !== name ? localized : '', year, `#${entry.id}`].filter(Boolean).join(' · ');
-        results.push({ name, img: bangumiCover(entry.images), details });
+        const choice = bangumiEntryChoice(entry, entry.id, type);
+        if (choice) results.push(choice);
         if (results.length === BANGUMI_SEARCH_LIMIT) break;
     }
     return results;
