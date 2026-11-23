@@ -11,9 +11,19 @@ function parseRecapDraft(raw) {
     try {
         const state = JSON.parse(raw);
         if (state?.inputs && typeof state.inputs === 'object' && !Array.isArray(state.inputs)) {
+            const shortlist = state.collectionShortlist;
+            const hasShortlist = typeof shortlist?.username === 'string' && typeof shortlist.year === 'string' &&
+                Array.isArray(shortlist.entries);
             return {
                 inputs: state.inputs,
-                episodes: Array.isArray(state.episodes) ? state.episodes.filter(episode => episode && typeof episode === 'object') : []
+                episodes: Array.isArray(state.episodes) ? state.episodes.filter(episode => episode && typeof episode === 'object') : [],
+                collectionShortlist: hasShortlist ? {
+                    username: shortlist.username,
+                    year: shortlist.year,
+                    entries: shortlist.entries.filter(entry =>
+                        typeof entry?.name === 'string' && entry.name.trim() && typeof entry.img === 'string' &&
+                        Number.isInteger(entry.rate) && entry.rate >= 0 && entry.rate <= 10)
+                } : null
             };
         }
     } catch {

@@ -1,4 +1,5 @@
 const BANGUMI_API = 'https://api.bgm.tv/v0';
+const BANGUMI_SHORTLIST_LIMIT = 24;
 const BANGUMI_SITE_HOSTS = new Set(['bgm.tv', 'bangumi.tv', 'chii.in', 'next.bgm.tv']);
 const BANGUMI_ENTRY_TYPES = {
     subject: { endpoint: 'subjects', label: '作品' },
@@ -55,9 +56,12 @@ async function fetchBangumiEntry(reference, type, signal) {
         throw new Error('Bangumi 返回的条目信息不完整。');
     }
 
-    const image = entry.images?.large || entry.images?.medium;
-    const img = typeof image === 'string' ? image.replace(/^http:/i, 'https:') : '';
-    return { name: entry.name, img };
+    return { name: entry.name, img: bangumiCover(entry.images) };
+}
+
+function bangumiCover(images) {
+    const image = images?.large || images?.medium || images?.common;
+    return typeof image === 'string' ? image.replace(/^http:/i, 'https:') : '';
 }
 
 async function fetchBangumiRecap(username, year, onPage) {
@@ -69,6 +73,7 @@ async function fetchBangumiRecap(username, year, onPage) {
 
     const pageSize = 50;
     const seen = new Set();
+    const anime = [];
     let total;
     let finishedThisYear = 0;
     let newShowsFinished = 0;
@@ -91,9 +96,9 @@ async function fetchBangumiRecap(username, year, onPage) {
         }
 
         for (const item of page.data) {
+            const updatedAt = typeof item?.updated_at === 'string' ? Date.parse(item.updated_at) : NaN;
             if (!Number.isSafeInteger(item?.subject_id) || item.subject_id <= 0 ||
-                typeof item.updated_at !== 'string' || !/^\d{4}-/.test(item.updated_at) ||
-                Number.isNaN(Date.parse(item.updated_at))) {
+                Number.isNaN(updatedAt) || !/^\d{4}-/.test(item.updated_at)) {
                 throw new Error('收藏条目缺少有效编号或更新时间');
             }
             if (seen.has(item.subject_id)) {
@@ -105,7 +110,13 @@ async function fetchBangumiRecap(username, year, onPage) {
             if (updatedYear <= year) totalUpToYear++;
             if (updatedYear === year) {
                 finishedThisYear++;
-                if (item.subject?.date?.slice(0, 4) === year) newShowsFinished++;
+                const subject = item.subject;
+                if (typeof subject?.date === 'string' && subject.date.slice(0, 4) === year) newShowsFinished++;
+                const name = [subject?.name, subject?.name_cn].find(value => typeof value === 'string' && value.trim());
+                if (name) {
+                    const rate = Number.isInteger(item.rate) && item.rate >= 1 && item.rate <= 10 ? item.rate : 0;
+                    anime.push({ id: item.subject_id, name: name.trim(), img: bangumiCover(subject.images), rate, updatedAt });
+                }
             }
         }
     } while (seen.size < total);
@@ -115,6 +126,10 @@ async function fetchBangumiRecap(username, year, onPage) {
         avatar: profile.avatar?.large || profile.avatar?.medium || '',
         finishedThisYear,
         newShowsFinished,
-        totalUpToYear
+        totalUpToYear,
+        shortlist: anime
+            .sort((left, right) => right.rate - left.rate || right.updatedAt - left.updatedAt || left.id - right.id)
+            .slice(0, BANGUMI_SHORTLIST_LIMIT)
+            .map(({ name, img, rate }) => ({ name, img, rate }))
     };
 }
