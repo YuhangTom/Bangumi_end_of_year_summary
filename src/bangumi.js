@@ -1,11 +1,63 @@
 const BANGUMI_API = 'https://api.bgm.tv/v0';
+const BANGUMI_SITE_HOSTS = new Set(['bgm.tv', 'bangumi.tv', 'chii.in', 'next.bgm.tv']);
+const BANGUMI_ENTRY_TYPES = {
+    subject: { endpoint: 'subjects', label: '作品' },
+    character: { endpoint: 'characters', label: '角色' },
+    person: { endpoint: 'persons', label: '人物' }
+};
 
-async function fetchBangumiJson(path, errorMessage) {
-    const response = await fetch(BANGUMI_API + path);
+async function fetchBangumiJson(path, errorMessage, signal) {
+    const response = await fetch(BANGUMI_API + path, { signal });
     if (!response.ok) {
         throw new Error(`${errorMessage}（HTTP ${response.status}）`);
     }
     return response.json();
+}
+
+function resolveBangumiEntryId(reference, type) {
+    const value = reference.trim();
+    const label = BANGUMI_ENTRY_TYPES[type].label;
+    let digits = value;
+
+    if (!/^\d+$/.test(value)) {
+        if (!value) throw new Error(`请输入数字 ID，或粘贴 Bangumi ${label}链接。`);
+
+        let url;
+        try {
+            const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(value);
+            url = new URL(hasScheme ? value : `https://${value.replace(/^\/\//, '')}`);
+        } catch {
+            throw new Error('请输入数字 ID 或有效的 Bangumi 链接。');
+        }
+        if (!['https:', 'http:'].includes(url.protocol) || !BANGUMI_SITE_HOSTS.has(url.hostname) ||
+            url.port || url.username || url.password) {
+            throw new Error('请输入数字 ID 或有效的 Bangumi 链接。');
+        }
+
+        const match = url.pathname.match(/^\/(subject|character|person)\/(\d+)(?:\/|$)/);
+        if (!match) throw new Error(`此处需要 Bangumi ${label}页面的链接。`);
+        if (match[1] !== type) {
+            throw new Error(`此处需要${label}链接，当前链接指向${BANGUMI_ENTRY_TYPES[match[1]].label}。`);
+        }
+        digits = match[2];
+    }
+
+    const id = Number(digits);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Bangumi ID 必须是有效的正整数。');
+    return id;
+}
+
+async function fetchBangumiEntry(reference, type, signal) {
+    const id = resolveBangumiEntryId(reference, type);
+    const { endpoint } = BANGUMI_ENTRY_TYPES[type];
+    const entry = await fetchBangumiJson(`/${endpoint}/${id}`, '无法获取此 Bangumi 条目', signal);
+    if (typeof entry?.name !== 'string' || !entry.name.trim()) {
+        throw new Error('Bangumi 返回的条目信息不完整。');
+    }
+
+    const image = entry.images?.large || entry.images?.medium;
+    const img = typeof image === 'string' ? image.replace(/^http:/i, 'https:') : '';
+    return { name: entry.name, img };
 }
 
 async function fetchBangumiRecap(username, year, onPage) {

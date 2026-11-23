@@ -234,24 +234,26 @@
             <div class="p-6">
                 <div class="flex space-x-4 border-b border-gray-700 mb-4">
                     <button class="tab-btn px-4 py-2 text-indigo-400 border-b-2 border-indigo-500 font-medium"
-                        data-tab="id">ID 自动获取</button>
+                        data-tab="id">Bangumi 查询</button>
                     <button class="tab-btn px-4 py-2 text-gray-400 hover:text-gray-200" data-tab="manual">手动输入</button>
                 </div>
-                <div id="tab-id" class="tab-content space-y-4">
-                    <div class="flex gap-2">
-                        <input type="number" id="api-id-input"
-                            class="flex-1 bg-gray-700 border border-gray-600 rounded-md p-2.5 focus:ring-2 focus:ring-indigo-500 text-white"
-                            placeholder="Bangumi ID">
-                        <button id="fetch-api-btn"
-                            class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 rounded-md font-medium transition flex items-center">获取
-                            <div id="api-loader" class="loader ml-2 hidden"
-                                style="width: 16px; height: 16px; border-width: 2px;"></div>
+                <div id="tab-id" class="tab-content">
+                    <form id="api-lookup-form" class="flex gap-2">
+                        <label for="api-id-input" class="sr-only">Bangumi 链接或数字 ID</label>
+                        <input type="text" id="api-id-input" aria-describedby="api-error"
+                            autocomplete="off" autocapitalize="off" spellcheck="false"
+                            class="min-w-0 flex-1 bg-gray-700 border border-gray-600 rounded-md p-2.5 focus:ring-2 focus:ring-indigo-500 text-white"
+                            placeholder="粘贴 Bangumi 链接或输入数字 ID">
+                        <button id="fetch-api-btn" type="submit"
+                            class="shrink-0 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-4 rounded-md font-medium transition flex items-center">获取
+                            <span id="api-loader" class="loader ml-2 hidden" aria-hidden="true"
+                                style="width: 16px; height: 16px; border-width: 2px;"></span>
                         </button>
-                    </div>
+                    </form>
                     <div id="api-preview"
                         class="hidden mt-4 p-3 bg-gray-700/50 rounded-lg flex gap-3 items-center border border-gray-600">
                         <div class="w-12 h-16 flex items-center justify-center overflow-hidden bg-gray-900">
-                            <img id="api-preview-img" class="max-w-full max-h-full" style="width:auto;height:auto;">
+                            <img id="api-preview-img" alt="" class="max-w-full max-h-full" style="width:auto;height:auto;">
                         </div>
                         <div class="flex-1 min-w-0">
                             <p id="api-preview-title" class="font-bold text-white truncate"></p>
@@ -259,7 +261,7 @@
                         <button id="confirm-api-btn"
                             class="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded text-sm">使用</button>
                     </div>
-                    <p id="api-error" class="hidden text-red-400 text-sm mt-2"></p>
+                    <p id="api-error" class="text-red-400 text-sm mt-2 empty:mt-0" role="alert"></p>
                 </div>
                 <div id="tab-manual" class="tab-content space-y-4 hidden">
                     <input type="text" id="manual-name"
@@ -302,9 +304,6 @@
     <script>
         // --- GLOBAL SCOPE VARIABLES ---
         var episodeCounter = 0;
-        var currentTargetId = null;
-        var currentApiType = 'subject';
-        var tempApiData = null;
 
         document.addEventListener('DOMContentLoaded', () => {
             const itemConfig = {
@@ -383,10 +382,20 @@
             const draftFields = document.querySelectorAll('.save-target');
             const draftSelect = document.getElementById('recap-draft');
             const draftStatus = document.getElementById('draft-status');
+            const apiInput = document.getElementById('api-id-input');
+            const apiSubmit = document.getElementById('fetch-api-btn');
+            const apiLoader = document.getElementById('api-loader');
+            const apiPreview = document.getElementById('api-preview');
+            const apiPreviewImage = document.getElementById('api-preview-img');
+            const apiError = document.getElementById('api-error');
             let drafts = new Map();
             let activeDraftId = createRecapDraftId();
             let hasUnsavedDraft = false;
             let invalidCountField = null;
+            let currentTargetId = null;
+            let currentApiType = 'subject';
+            let tempApiData = null;
+            let entryLookup = null;
 
             // --- Helper: Update Image Display ---
             function updateImageDisplay(id, url) {
@@ -504,9 +513,7 @@
                     localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, id);
                     activeDraftId = id;
                     drafts.set(id, state);
-                    currentTargetId = null;
-                    tempApiData = null;
-                    smartModal.classList.add('hidden');
+                    closeEntryModal();
                     summaryModal.classList.add('hidden');
                     restoreDraft(state);
                     renderDraftOptions();
@@ -899,59 +906,101 @@
             }
             document.getElementById('add-episode-btn').addEventListener('click', () => { addEpisode(); autosaveDraft(); });
 
-            document.querySelectorAll('.close-modal-btn').forEach(b => b.addEventListener('click', () => smartModal.classList.add('hidden')));
+            function setEntryLookupLoading(loading) {
+                apiSubmit.disabled = loading;
+                apiLoader.classList.toggle('hidden', !loading);
+            }
+
+            function resetEntryLookup() {
+                entryLookup?.abort();
+                entryLookup = null;
+                tempApiData = null;
+                apiPreview.classList.add('hidden');
+                apiPreviewImage.removeAttribute('src');
+                apiError.textContent = '';
+                setEntryLookupLoading(false);
+            }
+
+            function closeEntryModal() {
+                resetEntryLookup();
+                currentTargetId = null;
+                smartModal.classList.add('hidden');
+            }
+
+            function selectEntryTab(tab) {
+                document.querySelectorAll('.tab-btn').forEach(button => {
+                    const selected = button.dataset.tab === tab;
+                    button.classList.toggle('text-indigo-400', selected);
+                    button.classList.toggle('border-b-2', selected);
+                    button.classList.toggle('border-indigo-500', selected);
+                    button.classList.toggle('text-gray-400', !selected);
+                    button.setAttribute('aria-pressed', String(selected));
+                });
+                document.querySelectorAll('.tab-content').forEach(panel => panel.classList.toggle('hidden', panel.id !== `tab-${tab}`));
+            }
+
+            function saveEntry(name, img) {
+                if (!currentTargetId) return;
+                document.getElementById(`data-name-${currentTargetId}`).value = name;
+                document.getElementById(`data-img-${currentTargetId}`).value = img;
+                updateImageDisplay(currentTargetId, img);
+                autosaveDraft();
+                closeEntryModal();
+            }
+
+            document.querySelectorAll('.close-modal-btn').forEach(button => button.addEventListener('click', closeEntryModal));
             document.getElementById('close-result-modal').addEventListener('click', () => summaryModal.classList.add('hidden'));
             document.body.addEventListener('click', (e) => {
                 const trigger = e.target.closest('.manual-trigger');
                 if (trigger) {
                     currentTargetId = trigger.dataset.targetId;
                     currentApiType = trigger.dataset.apiType || 'subject';
-                    tempApiData = null;
-                    document.getElementById('api-id-input').value = '';
-                    document.getElementById('api-preview').classList.add('hidden');
-                    document.getElementById('tab-id').classList.remove('hidden');
-                    document.getElementById('tab-manual').classList.add('hidden');
+                    resetEntryLookup();
+                    apiInput.value = '';
+                    apiInput.placeholder = `粘贴 Bangumi ${BANGUMI_ENTRY_TYPES[currentApiType].label}链接或输入数字 ID`;
+                    selectEntryTab('id');
                     smartModal.classList.remove('hidden');
+                    apiInput.focus();
                 }
             });
-            document.querySelectorAll('.tab-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    document.querySelectorAll('.tab-btn').forEach(b => {
-                        b.classList.toggle('text-indigo-400', b === btn);
-                        b.classList.toggle('border-indigo-500', b === btn);
-                        b.classList.toggle('text-gray-400', b !== btn);
-                    });
-                    document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('hidden', c.id !== `tab-${btn.dataset.tab}`));
-                });
+            document.querySelectorAll('.tab-btn').forEach(button => {
+                button.addEventListener('click', () => selectEntryTab(button.dataset.tab));
             });
-            document.getElementById('fetch-api-btn').addEventListener('click', async () => {
-                const id = document.getElementById('api-id-input').value;
-                if (!id) return;
-                const draftId = activeDraftId;
-                const targetId = currentTargetId;
-                const endpoint = currentApiType === 'subject' ? `https://api.bgm.tv/v0/subjects/${id}` : `https://api.bgm.tv/v0/${currentApiType}s/${id}`;
+            apiInput.addEventListener('input', resetEntryLookup);
+            document.getElementById('api-lookup-form').addEventListener('submit', async (event) => {
+                event.preventDefault();
+                if (!currentTargetId || entryLookup) return;
+                resetEntryLookup();
+                const lookup = new AbortController();
+                entryLookup = lookup;
+                setEntryLookupLoading(true);
+
                 try {
-                    const res = await fetch(endpoint);
-                    if (!res.ok) throw new Error("ID Error");
-                    const d = await res.json();
-                    if (draftId !== activeDraftId || targetId !== currentTargetId) return;
-                    const name = d.name;
-                    const img = (d.images?.large || d.images?.medium || '').replace('http:', 'https:');
+                    const { name, img } = await fetchBangumiEntry(apiInput.value, currentApiType, lookup.signal);
+                    if (entryLookup !== lookup) return;
                     tempApiData = { name, img };
                     document.getElementById('api-preview-title').textContent = name;
-                    document.getElementById('api-preview-img').src = `https://images.weserv.nl/?url=${encodeURIComponent(img)}&output=webp`;
-                    document.getElementById('api-preview').classList.remove('hidden');
-                } catch {
-                    if (draftId === activeDraftId && targetId === currentTargetId) alert("ID Error");
+                    if (img) apiPreviewImage.src = `https://images.weserv.nl/?url=${encodeURIComponent(img)}&output=webp`;
+                    apiPreviewImage.classList.toggle('hidden', !img);
+                    apiPreview.classList.remove('hidden');
+                } catch (error) {
+                    if (entryLookup === lookup) {
+                        apiError.textContent = error instanceof TypeError ? '暂时无法连接 Bangumi，请稍后重试。' : error.message;
+                    }
+                } finally {
+                    if (entryLookup === lookup) {
+                        entryLookup = null;
+                        setEntryLookupLoading(false);
+                    }
                 }
             });
             document.getElementById('confirm-api-btn').addEventListener('click', () => {
-                if (tempApiData) { updateImageDisplay(currentTargetId, tempApiData.img); document.getElementById(`data-name-${currentTargetId}`).value = tempApiData.name; document.getElementById(`data-img-${currentTargetId}`).value = tempApiData.img; autosaveDraft(); smartModal.classList.add('hidden'); }
+                if (tempApiData) saveEntry(tempApiData.name, tempApiData.img);
             });
             document.getElementById('manual-confirm-btn').addEventListener('click', () => {
                 const name = document.getElementById('manual-name').value;
                 const img = document.getElementById('manual-image-url').value;
-                if (name && img) { updateImageDisplay(currentTargetId, img); document.getElementById(`data-name-${currentTargetId}`).value = name; document.getElementById(`data-img-${currentTargetId}`).value = img; autosaveDraft(); smartModal.classList.add('hidden'); }
+                if (name && img) saveEntry(name, img);
             });
 
             loadInitialDraft();
