@@ -110,7 +110,7 @@
                     </div>
                     <div class="form-group">
                         <label for="watching-count" class="block text-xs font-medium text-gray-400 mb-1">追番数</label>
-                        <input type="number" id="watching-count"
+                        <input type="number" id="watching-count" min="0" step="1"
                             class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500"
                             placeholder="年内播出且看过">
                     </div>
@@ -122,18 +122,19 @@
                     </div>
                     <div class="form-group">
                         <label for="watched-count" class="block text-xs font-medium text-gray-400 mb-1">看番数</label>
-                        <input type="number" id="watched-count"
+                        <input type="number" id="watched-count" min="0" step="1"
                             class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500"
                             placeholder="年内看过">
                     </div>
                     <div class="form-group">
                         <label for="total-watched" class="block text-xs font-medium text-gray-400 mb-1">累计看番数</label>
-                        <input type="number" id="total-watched"
+                        <input type="number" id="total-watched" min="0" step="1"
                             class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500"
                             placeholder="截至该年看过">
                     </div>
                 </div>
-                <p class="text-xs text-gray-400 mt-2">同步仅统计可见的「看过」收藏，按收藏更新时间估算，数字可手动调整。</p>
+                <p id="count-error" class="text-sm text-red-300 mt-2 empty:mt-0" role="alert"></p>
+                <p class="text-xs text-gray-400 mt-2">同步仅统计可见的「看过」收藏，按收藏更新时间估算，数字可手动调整。留空的统计项在图片中显示为「—」。</p>
                 <p id="sync-status" class="text-xs text-gray-400 mt-1 min-h-[1rem]" role="status"></p>
                 <p class="text-xs text-gray-300 mt-1" id="draft-status" role="status"></p>
             </section>
@@ -376,6 +377,7 @@
             const loader = document.getElementById('generation-loader');
             const renderStage = document.getElementById('render-stage');
             const syncStatus = document.getElementById('sync-status');
+            const countError = document.getElementById('count-error');
             const defaultAvatar = inputs.avatar.src;
             const currentYear = String(new Date().getFullYear());
             const draftFields = document.querySelectorAll('.save-target');
@@ -384,6 +386,7 @@
             let drafts = new Map();
             let activeDraftId = createRecapDraftId();
             let hasUnsavedDraft = false;
+            let invalidCountField = null;
 
             // --- Helper: Update Image Display ---
             function updateImageDisplay(id, url) {
@@ -468,7 +471,8 @@
                 inputs.avatar.src = inputs.avatarHidden.value || defaultAvatar;
                 episodesContainer.replaceChildren();
                 state.episodes.forEach(episode => addEpisode(episode));
-                calculateRewatched();
+                showCountError(null);
+                refreshCounts();
             }
 
             function loadInitialDraft() {
@@ -569,7 +573,7 @@
                         document.getElementById(id).value = value;
                     }
                     inputs.avatar.src = recap.avatar || defaultAvatar;
-                    calculateRewatched();
+                    refreshCounts();
                     syncStatus.textContent = "同步完成！";
                 } catch (error) {
                     if (draftId === activeDraftId) syncStatus.textContent = `同步失败：${error.message}`;
@@ -580,21 +584,75 @@
                 }
             });
 
-            function calculateRewatched() {
-                const diff = (parseInt(inputs.watched.value) || 0) - (parseInt(inputs.watching.value) || 0);
-                inputs.rewatched.value = inputs.watched.value || inputs.watching.value ? Math.max(diff, 0) : '';
+            function readCount(field) {
+                if (!field.validity.valid) return NaN;
+                if (field.value === '') return null;
+                const value = field.valueAsNumber;
+                return Number.isSafeInteger(value) && value >= 0 ? value : NaN;
             }
-            inputs.watched.addEventListener('input', calculateRewatched);
-            inputs.watching.addEventListener('input', calculateRewatched);
+
+            function findCountError({ watching, watched, total }) {
+                if (Number.isNaN(watching)) return { field: inputs.watching, message: '追番数必须是大于或等于 0 的整数。' };
+                if (Number.isNaN(watched)) return { field: inputs.watched, message: '看番数必须是大于或等于 0 的整数。' };
+                if (Number.isNaN(total)) return { field: inputs.total, message: '累计看番数必须是大于或等于 0 的整数。' };
+                if (watching !== null && watched !== null && watching > watched) {
+                    return { field: inputs.watching, message: '追番数不能大于看番数。' };
+                }
+                if (total !== null && watched !== null && total < watched) {
+                    return { field: inputs.total, message: '累计看番数不能小于看番数。' };
+                }
+                if (total !== null && watching !== null && total < watching) {
+                    return { field: inputs.total, message: '累计看番数不能小于追番数。' };
+                }
+                return null;
+            }
+
+            function showCountError(error) {
+                const field = error?.field ?? null;
+                if (invalidCountField !== field) {
+                    invalidCountField?.removeAttribute('aria-invalid');
+                    invalidCountField?.removeAttribute('aria-describedby');
+                    invalidCountField = field;
+                    field?.setAttribute('aria-invalid', 'true');
+                    field?.setAttribute('aria-describedby', countError.id);
+                }
+                const message = error?.message ?? '';
+                if (countError.textContent !== message) countError.textContent = message;
+            }
+
+            function refreshCounts() {
+                const watching = readCount(inputs.watching);
+                const watched = readCount(inputs.watched);
+                const total = readCount(inputs.total);
+                const rewatched = Number.isSafeInteger(watching) && Number.isSafeInteger(watched) && watched >= watching
+                    ? watched - watching
+                    : null;
+                const counts = { watching, watched, rewatched, total };
+                inputs.rewatched.value = rewatched ?? '';
+                if (invalidCountField) showCountError(findCountError(counts));
+                return counts;
+            }
+
+            for (const field of [inputs.watching, inputs.watched, inputs.total]) {
+                field.addEventListener('input', refreshCounts);
+            }
 
             // --- Generate Image Logic ---
             document.getElementById('generate-summary').addEventListener('click', async () => {
+                const counts = refreshCounts();
+                const error = findCountError(counts);
+                showCountError(error);
+                if (error) {
+                    error.field.focus();
+                    return;
+                }
+
                 const data = {
                     year: inputs.year.value || currentYear,
-                    watching: inputs.watching.value || '0',
-                    watched: inputs.watched.value || '0',
-                    rewatched: inputs.rewatched.value || '0',
-                    total: inputs.total.value || '0',
+                    watching: counts.watching ?? '—',
+                    watched: counts.watched ?? '—',
+                    rewatched: counts.rewatched ?? '—',
+                    total: counts.total ?? '—',
                     nickname: inputs.nickname.value || inputs.username.value,
                     avatar: inputs.avatar.src,
                     items: {},
