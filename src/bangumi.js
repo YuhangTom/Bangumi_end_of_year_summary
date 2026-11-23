@@ -1,5 +1,6 @@
 const BANGUMI_API = 'https://api.bgm.tv/v0';
 const BANGUMI_SHORTLIST_LIMIT = 24;
+const BANGUMI_SEARCH_LIMIT = 12;
 const BANGUMI_SITE_HOSTS = new Set(['bgm.tv', 'bangumi.tv', 'chii.in', 'next.bgm.tv']);
 const BANGUMI_ENTRY_TYPES = {
     subject: { endpoint: 'subjects', label: '作品' },
@@ -62,6 +63,51 @@ async function fetchBangumiEntry(reference, type, signal) {
 function bangumiCover(images) {
     const image = images?.large || images?.medium || images?.common;
     return typeof image === 'string' ? image.replace(/^http:/i, 'https:') : '';
+}
+
+async function searchBangumiEntries(reference, type, subjectType, signal) {
+    const keyword = reference.trim();
+    const endpoint = BANGUMI_ENTRY_TYPES[type]?.endpoint;
+    if (!endpoint || (type === 'subject' && ![2, 3].includes(subjectType))) {
+        throw new Error('不支持此条目类型的搜索。');
+    }
+    if (!keyword) return [];
+
+    const body = { keyword };
+    if (type === 'subject') body.filter = { type: [subjectType] };
+
+    // Bangumi's public name search accepts a POST body and only reads catalog data.
+    const response = await fetch(`${BANGUMI_API}/search/${endpoint}?limit=${BANGUMI_SEARCH_LIMIT}`, {
+        method: 'POST',
+        credentials: 'omit',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal
+    });
+    if (!response.ok) throw new Error(`Bangumi 搜索失败（HTTP ${response.status}）。`);
+
+    const payload = await response.json();
+    if (payload?.total === 0 && payload.data == null) return [];
+    if (!Array.isArray(payload?.data)) throw new Error('Bangumi 搜索结果无效。');
+
+    const results = [];
+    for (const entry of payload.data) {
+        if (!Number.isSafeInteger(entry?.id) || entry.id <= 0 ||
+            (type === 'subject' && entry.type !== subjectType)) continue;
+
+        const localized = typeof entry.name_cn === 'string' ? entry.name_cn.trim() : '';
+        const name = (typeof entry.name === 'string' ? entry.name.trim() : '') || localized;
+        if (!name) continue;
+
+        const year = type === 'subject' && typeof entry.date === 'string' && /^\d{4}-/.test(entry.date)
+            ? entry.date.slice(0, 4)
+            : '';
+        const details = [localized !== name ? localized : '', year, `#${entry.id}`].filter(Boolean).join(' · ');
+        results.push({ name, img: bangumiCover(entry.images), details });
+        if (results.length === BANGUMI_SEARCH_LIMIT) break;
+    }
+    return results;
 }
 
 async function fetchBangumiRecap(username, year, onPage) {
