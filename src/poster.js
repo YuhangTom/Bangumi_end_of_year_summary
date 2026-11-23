@@ -38,10 +38,14 @@ async function preparePosterArtwork(stage, generationSignal, timeoutMs = POSTER_
     async function loadSource(source) {
         if (signal.aborted) return null;
         try {
-            const response = await fetch(source, { credentials: 'omit', signal });
-            if (!response.ok) return null;
-            const blob = await response.blob();
-            if (signal.aborted) return null;
+            let blob;
+            if (isLocalArtwork(source)) {
+                blob = await readLocalArtwork(source, signal);
+            } else {
+                const response = await fetch(source, { credentials: 'omit', signal });
+                if (response.ok) blob = await response.blob();
+            }
+            if (!blob || signal.aborted) return null;
             const url = URL.createObjectURL(blob);
             urls.add(url);
             return url;
@@ -94,7 +98,7 @@ function getTemplateHTML(data) {
 
     const artwork = url => {
         if (!url?.trim()) return POSTER_ARTWORK_PLACEHOLDER;
-        const source = url.startsWith('data:') || url.startsWith('blob:') || url.includes('placehold')
+        const source = isLocalArtwork(url) || url.startsWith('data:') || url.startsWith('blob:') || url.includes('placehold')
             ? url
             : `https://images.weserv.nl/?url=${encodeURIComponent(url)}&output=webp&w=400`;
         return `<img data-poster-src="${escapeHTML(source)}" alt="" class="max-w-full max-h-full" style="width: auto; height: auto;">`;

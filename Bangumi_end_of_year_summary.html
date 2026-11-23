@@ -287,10 +287,18 @@
                     <label class="sr-only" for="manual-name">名称</label>
                     <input type="text" id="manual-name" pattern=".*\S.*" required
                         class="w-full bg-gray-700 border border-gray-600 rounded-md p-2.5 text-white" placeholder="名称">
-                    <label class="sr-only" for="manual-image-url">图片链接（可选）</label>
+                    <label class="sr-only" for="manual-image-url">粘贴图片或输入图片链接（可选）</label>
                     <input type="text" id="manual-image-url"
                         class="w-full bg-gray-700 border border-gray-600 rounded-md p-2.5 text-white"
-                        placeholder="图片链接（可选）">
+                        placeholder="粘贴图片或输入图片链接（可选）">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <input type="file" id="manual-artwork-file" accept="image/*" class="peer sr-only">
+                        <label for="manual-artwork-file"
+                            class="cursor-pointer rounded-md border border-gray-600 px-3 py-1.5 text-sm text-gray-200 hover:bg-gray-700 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400">选择图片文件</label>
+                        <button type="button" id="remove-manual-artwork" class="hidden text-sm text-red-300 hover:underline">移除图片</button>
+                    </div>
+                    <img id="manual-artwork-preview" alt="本地图片预览" class="hidden max-h-40 max-w-full rounded-md object-contain">
+                    <p id="manual-artwork-status" class="text-sm text-gray-300 empty:hidden" role="status"></p>
                     <div class="pt-2 text-right"><button id="manual-confirm-btn" type="submit"
                             class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-md transition">确认添加</button>
                     </div>
@@ -337,6 +345,7 @@
 
     <script src="src/bangumi.js"></script>
     <script src="src/drafts.js"></script>
+    <script src="src/artwork.js"></script>
     <script src="src/poster.js"></script>
     <script>
         // --- GLOBAL SCOPE VARIABLES ---
@@ -451,8 +460,15 @@
             const searchSubmit = document.getElementById('name-search-submit');
             const searchStatus = document.getElementById('name-search-status');
             const searchResults = document.getElementById('name-search-results');
+            const manualForm = document.getElementById('tab-manual');
             const manualName = document.getElementById('manual-name');
             const manualImage = document.getElementById('manual-image-url');
+            const manualFile = document.getElementById('manual-artwork-file');
+            const manualPreview = document.getElementById('manual-artwork-preview');
+            const manualArtworkStatus = document.getElementById('manual-artwork-status');
+            const removeManualArtwork = document.getElementById('remove-manual-artwork');
+            const manualConfirm = document.getElementById('manual-confirm-btn');
+            const localPickArtwork = new Map();
             let drafts = new Map();
             let activeDraftId = createRecapDraftId();
             let hasUnsavedDraft = false;
@@ -466,22 +482,54 @@
             let nameSearch = null;
             let posterGeneration = null;
             let posterURL = null;
+            let manualArtwork = null;
+            let artworkOperation = null;
+
+            function releasePickArtwork(img) {
+                const previous = localPickArtwork.get(img);
+                if (previous?.url) URL.revokeObjectURL(previous.url);
+                localPickArtwork.delete(img);
+            }
+
+            function updatePickArtwork(id, reference) {
+                const img = document.getElementById(`img-${id}`);
+                if (localPickArtwork.get(img)?.reference === reference) return;
+                releasePickArtwork(img);
+
+                const showArtwork = url => {
+                    if (img.getAttribute('src') !== (url || null)) {
+                        if (url) img.src = url;
+                        else img.removeAttribute('src');
+                    }
+                    document.getElementById(`img-container-${id}`).classList.toggle('hidden', !url);
+                    document.getElementById(`placeholder-${id}`).classList.toggle('hidden', Boolean(url));
+                };
+
+                if (!isLocalArtwork(reference)) {
+                    showArtwork(reference);
+                    return;
+                }
+
+                showArtwork('');
+                const request = { reference, url: '' };
+                localPickArtwork.set(img, request);
+                readLocalArtwork(reference).then(blob => {
+                    if (blob && localPickArtwork.get(img) === request) {
+                        request.url = URL.createObjectURL(blob);
+                        showArtwork(request.url);
+                    }
+                }).catch(() => {});
+            }
 
             function renderPick(id) {
                 const cover = document.getElementById(`pick-cover-${id}`);
                 if (!cover) return;
 
                 const name = document.getElementById(`data-name-${id}`).value;
-                const url = document.getElementById(`data-img-${id}`).value;
-                const filled = Boolean(name || url);
-                const img = document.getElementById(`img-${id}`);
+                const reference = document.getElementById(`data-img-${id}`).value;
+                const filled = Boolean(name || reference);
 
-                if (img.getAttribute('src') !== (url || null)) {
-                    if (url) img.src = url;
-                    else img.removeAttribute('src');
-                }
-                document.getElementById(`img-container-${id}`).classList.toggle('hidden', !url);
-                document.getElementById(`placeholder-${id}`).classList.toggle('hidden', Boolean(url));
+                updatePickArtwork(id, reference);
                 document.getElementById(`pick-add-icon-${id}`).classList.toggle('hidden', filled);
                 document.getElementById(`pick-placeholder-text-${id}`).textContent = filled ? '无封面' : '点击添加';
                 document.getElementById(`pick-title-${id}`).textContent = name || '未命名条目';
@@ -561,6 +609,7 @@
                 });
                 Object.keys(itemConfig).forEach(renderPick);
                 inputs.avatar.src = inputs.avatarHidden.value || defaultAvatar;
+                episodesContainer.querySelectorAll('img').forEach(releasePickArtwork);
                 episodesContainer.replaceChildren();
                 state.episodes.forEach(episode => addEpisode(episode));
                 showCountError(null);
@@ -864,6 +913,7 @@
                 setPick(animeId, data.name ?? '', data.img ?? '');
                 entry.querySelector(`#ep-number-${uniqueId}`).value = data.number ?? '';
                 entry.querySelector('[data-remove-episode]').addEventListener('click', () => {
+                    releasePickArtwork(entry.querySelector('img'));
                     entry.remove();
                     autosaveDraft();
                     document.getElementById('add-episode-btn').focus();
@@ -886,9 +936,80 @@
                 setEntryLookupLoading(false);
             }
 
+            function showManualArtwork(artwork) {
+                if (manualArtwork?.url) URL.revokeObjectURL(manualArtwork.url);
+                manualArtwork = artwork;
+                if (artwork?.url) manualPreview.src = artwork.url;
+                else manualPreview.removeAttribute('src');
+                manualPreview.classList.toggle('hidden', !artwork?.url);
+                removeManualArtwork.classList.toggle('hidden', !artwork);
+            }
+
+            function resetManualArtwork() {
+                artworkOperation = null;
+                manualConfirm.disabled = false;
+                manualFile.value = '';
+                showManualArtwork(null);
+                manualArtworkStatus.textContent = '';
+            }
+
+            async function restoreManualArtwork(reference) {
+                const saved = { reference };
+                showManualArtwork(saved);
+                let blob;
+                try {
+                    blob = await readLocalArtwork(reference);
+                } catch {
+                    // Treat unavailable storage like a missing image.
+                }
+                if (manualArtwork !== saved) return;
+                if (blob) {
+                    showManualArtwork({ reference, url: URL.createObjectURL(blob) });
+                    manualArtworkStatus.textContent = '已保存的本地图片。';
+                } else {
+                    manualArtworkStatus.textContent = '无法读取此图片，可以重新粘贴或选择文件。';
+                }
+            }
+
+            async function stageManualArtwork(file) {
+                if (!currentTargetId || !file) return;
+                const operation = {};
+                artworkOperation = operation;
+                manualConfirm.disabled = true;
+                manualArtworkStatus.textContent = '正在读取图片…';
+
+                let url;
+                try {
+                    if (!file.size || (file.type && !file.type.startsWith('image/'))) {
+                        throw new Error('图片文件无效');
+                    }
+                    url = URL.createObjectURL(file);
+                    const image = new Image();
+                    image.src = url;
+                    await image.decode();
+                    if (artworkOperation !== operation) return;
+                    showManualArtwork({ file, url });
+                    url = null;
+                    manualImage.value = '';
+                    manualArtworkStatus.textContent = '图片将在确认后保存到此浏览器。';
+                } catch {
+                    if (artworkOperation === operation) {
+                        manualArtworkStatus.textContent = '无法打开此图片，请试试浏览器支持的图片文件。';
+                    }
+                } finally {
+                    if (url) URL.revokeObjectURL(url);
+                    if (artworkOperation === operation) {
+                        artworkOperation = null;
+                        manualConfirm.disabled = false;
+                        manualFile.value = '';
+                    }
+                }
+            }
+
             function closeEntryModal(restoreFocus = false) {
                 resetEntryLookup();
                 resetNameSearch();
+                resetManualArtwork();
                 collectionList.replaceChildren();
                 currentTargetId = null;
                 smartModal.classList.add('hidden');
@@ -1002,12 +1123,18 @@
                     const searchLabel = { 2: '动画', 3: '音乐' }[currentSubjectType] ?? BANGUMI_ENTRY_TYPES[currentApiType].label;
                     searchInput.placeholder = `输入${searchLabel}名称`;
                     manualName.value = document.getElementById(`data-name-${currentTargetId}`).value;
-                    manualImage.value = document.getElementById(`data-img-${currentTargetId}`).value;
-                    const editing = Boolean(manualName.value || manualImage.value);
+                    const artwork = document.getElementById(`data-img-${currentTargetId}`).value;
+                    resetManualArtwork();
+                    manualImage.value = artwork;
+                    if (isLocalArtwork(artwork)) {
+                        manualImage.value = '';
+                        restoreManualArtwork(artwork);
+                    }
+                    const editing = Boolean(manualName.value || artwork);
                     const fromCollection = currentSubjectType === 2;
                     collectionTab.classList.toggle('hidden', !fromCollection);
                     document.getElementById('entry-modal-title').textContent = editing ? '编辑条目内容' : '添加条目内容';
-                    document.getElementById('manual-confirm-btn').textContent = editing ? '保存修改' : '确认添加';
+                    manualConfirm.textContent = editing ? '保存修改' : '确认添加';
                     const shortlist = fromCollection ? getCollectionShortlist() : null;
                     const tab = editing ? 'manual' : shortlist?.entries.length ? 'collection' : 'id';
                     selectEntryTab(tab);
@@ -1020,6 +1147,7 @@
                 button.addEventListener('click', () => {
                     selectEntryTab(button.dataset.tab);
                     if (button.dataset.tab === 'search') searchInput.focus();
+                    if (button.dataset.tab === 'manual') manualName.focus();
                 });
             });
             searchInput.addEventListener('input', resetNameSearch);
@@ -1090,10 +1218,50 @@
             document.getElementById('confirm-api-btn').addEventListener('click', () => {
                 if (tempApiData) saveEntry(tempApiData.name, tempApiData.img);
             });
-            document.getElementById('tab-manual').addEventListener('submit', event => {
+            manualForm.addEventListener('paste', event => {
+                const clipboard = event.clipboardData;
+                const item = Array.from(clipboard?.items ?? [])
+                    .find(candidate => candidate.kind === 'file' && candidate.type.startsWith('image/'));
+                const file = item?.getAsFile() ?? Array.from(clipboard?.files ?? []).find(candidate => candidate.type.startsWith('image/'));
+                if (!file) return;
                 event.preventDefault();
-                if (manualName.value.trim()) {
-                    saveEntry(manualName.value, manualImage.value.trim());
+                stageManualArtwork(file);
+            });
+            manualFile.addEventListener('change', () => stageManualArtwork(manualFile.files[0]));
+            removeManualArtwork.addEventListener('click', () => {
+                resetManualArtwork();
+                manualImage.focus();
+            });
+            manualImage.addEventListener('input', () => {
+                if (manualImage.value.trim()) resetManualArtwork();
+            });
+            manualForm.addEventListener('submit', async event => {
+                event.preventDefault();
+                const name = manualName.value;
+                if (!currentTargetId || !name.trim() || artworkOperation) return;
+                const file = manualArtwork?.file;
+                if (!file) {
+                    saveEntry(name, manualArtwork?.reference ?? manualImage.value.trim());
+                    return;
+                }
+
+                const operation = {};
+                artworkOperation = operation;
+                manualConfirm.disabled = true;
+                manualArtworkStatus.textContent = '正在保存图片…';
+                try {
+                    const reference = await storeLocalArtwork(file);
+                    if (artworkOperation === operation) saveEntry(name, reference);
+                    else discardLocalArtwork(reference).catch(() => {});
+                } catch {
+                    if (artworkOperation === operation) {
+                        manualArtworkStatus.textContent = '无法保存图片，请检查此浏览器的可用存储空间后重试。';
+                    }
+                } finally {
+                    if (artworkOperation === operation) {
+                        artworkOperation = null;
+                        manualConfirm.disabled = false;
+                    }
                 }
             });
 
