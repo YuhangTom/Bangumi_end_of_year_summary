@@ -1,3 +1,75 @@
+const POSTER_ARTWORK_TIMEOUT_MS = 5000;
+const POSTER_ARTWORK_PLACEHOLDER = '<span class="h-full w-full rounded-md bg-gray-700/40" aria-hidden="true"></span>';
+
+function waitForPosterArtwork(img, url, signal) {
+    if (signal.aborted) return Promise.resolve(false);
+    return new Promise(resolve => {
+        const finish = loaded => {
+            img.removeEventListener('load', load);
+            img.removeEventListener('error', fail);
+            signal.removeEventListener('abort', fail);
+            resolve(loaded);
+        };
+        const load = () => finish(img.naturalWidth > 0);
+        const fail = () => finish(false);
+        img.addEventListener('load', load);
+        img.addEventListener('error', fail);
+        signal.addEventListener('abort', fail, { once: true });
+        img.src = url;
+        if (img.complete) load();
+    });
+}
+
+async function preparePosterArtwork(stage, generationSignal, timeoutMs = POSTER_ARTWORK_TIMEOUT_MS) {
+    const deadline = new AbortController();
+    const signal = deadline.signal;
+    const abort = () => deadline.abort();
+    const timeout = setTimeout(abort, timeoutMs);
+    generationSignal.addEventListener('abort', abort, { once: true });
+    if (generationSignal.aborted) abort();
+
+    const sources = new Map();
+    const urls = new Set();
+    const release = () => {
+        urls.forEach(url => URL.revokeObjectURL(url));
+        urls.clear();
+    };
+
+    async function loadSource(source) {
+        if (signal.aborted) return null;
+        try {
+            const response = await fetch(source, { credentials: 'omit', signal });
+            if (!response.ok) return null;
+            const blob = await response.blob();
+            if (signal.aborted) return null;
+            const url = URL.createObjectURL(blob);
+            urls.add(url);
+            return url;
+        } catch {
+            return null;
+        }
+    }
+
+    try {
+        // Give html2canvas local URLs so cloning the poster cannot refetch remote covers.
+        const loaded = await Promise.all(Array.from(stage.querySelectorAll('img[data-poster-src]'), async img => {
+            const source = img.dataset.posterSrc;
+            if (!sources.has(source)) sources.set(source, loadSource(source));
+            const url = await sources.get(source);
+            if (url && await waitForPosterArtwork(img, url, signal)) return true;
+            if (!generationSignal.aborted) img.outerHTML = POSTER_ARTWORK_PLACEHOLDER;
+            return false;
+        }));
+        return { fallbackCount: loaded.filter(success => !success).length, release };
+    } catch (error) {
+        release();
+        throw error;
+    } finally {
+        clearTimeout(timeout);
+        generationSignal.removeEventListener('abort', abort);
+    }
+}
+
 function getPosterFilename(year, username) {
     const account = username.trim()
         .replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '-')
@@ -21,11 +93,11 @@ function getTemplateHTML(data) {
     const hasPick = item => Boolean(item?.name?.trim() || item?.img?.trim());
 
     const artwork = url => {
-        if (!url?.trim()) return '<span class="h-full w-full rounded-md bg-gray-700/40" aria-hidden="true"></span>';
-        const source = url.startsWith('data:') || url.includes('placehold')
+        if (!url?.trim()) return POSTER_ARTWORK_PLACEHOLDER;
+        const source = url.startsWith('data:') || url.startsWith('blob:') || url.includes('placehold')
             ? url
             : `https://images.weserv.nl/?url=${encodeURIComponent(url)}&output=webp&w=400`;
-        return `<img src="${escapeHTML(source)}" alt="" class="max-w-full max-h-full" style="width: auto; height: auto;" crossorigin="anonymous">`;
+        return `<img data-poster-src="${escapeHTML(source)}" alt="" class="max-w-full max-h-full" style="width: auto; height: auto;">`;
     };
 
     const cardLabel = label => label

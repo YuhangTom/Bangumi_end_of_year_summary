@@ -59,7 +59,7 @@
 
 <body class="bg-gray-900 text-gray-200 min-h-screen pb-24">
 
-    <div class="container mx-auto p-4 md:p-8 max-w-5xl">
+    <div class="container mx-auto p-4 md:p-8 max-w-5xl" data-html2canvas-ignore>
         <header class="text-center mb-8">
             <h1 class="text-4xl font-bold text-white">Bangumi 年度小结生成器</h1>
             <p class="text-gray-400 mt-2">Designed by Konico · Powered by AI</p>
@@ -222,7 +222,7 @@
         </main>
     </div>
 
-    <div id="smart-modal" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title"
+    <div id="smart-modal" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title" data-html2canvas-ignore
         class="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50 hidden backdrop-blur-sm">
         <div
             class="bg-gray-800 rounded-xl shadow-2xl w-full max-w-lg border border-gray-700 transform transition-all scale-100">
@@ -279,7 +279,7 @@
         </div>
     </div>
 
-    <div id="summary-modal" role="dialog" aria-modal="true" aria-label="年度小结预览"
+    <div id="summary-modal" role="dialog" aria-modal="true" aria-label="年度小结预览" data-html2canvas-ignore
         class="fixed inset-0 bg-black/95 flex items-center justify-center p-4 z-50 hidden backdrop-blur-sm">
         <div class="relative w-full max-w-4xl h-full flex flex-col items-center justify-center">
             <button id="close-result-modal" type="button" aria-label="关闭小结预览"
@@ -293,6 +293,7 @@
                     <h3 class="text-xl font-bold">年度小结预览</h3>
                     <a id="download-summary"
                         class="mt-2 inline-flex rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-300">下载 PNG</a>
+                    <p id="poster-cover-status" class="mt-2 text-xs text-gray-300 empty:mt-0" role="status"></p>
                 </div>
                 <div class="w-full flex-1 overflow-auto custom-scrollbar flex justify-center bg-gray-900/50 rounded-lg border border-gray-800 p-4"
                     id="image-wrapper"></div>
@@ -390,6 +391,7 @@
             const generateSummary = document.getElementById('generate-summary');
             const closeSummary = document.getElementById('close-result-modal');
             const downloadSummary = document.getElementById('download-summary');
+            const posterCoverStatus = document.getElementById('poster-cover-status');
             const smartModal = document.getElementById('smart-modal');
             const resultContainer = document.getElementById('result-container');
             const imageWrapper = document.getElementById('image-wrapper');
@@ -688,6 +690,7 @@
                 imageWrapper.replaceChildren();
                 downloadSummary.removeAttribute('href');
                 downloadSummary.removeAttribute('download');
+                posterCoverStatus.textContent = '';
                 if (posterURL) {
                     URL.revokeObjectURL(posterURL);
                     posterURL = null;
@@ -695,6 +698,7 @@
             }
 
             function closePosterPreview(restoreFocus = false) {
+                posterGeneration?.abort();
                 posterGeneration = null;
                 summaryModal.classList.add('hidden');
                 clearPosterResult();
@@ -722,7 +726,8 @@
                     episodes: []
                 };
                 const filename = getPosterFilename(data.year, inputs.username.value);
-                const generation = {};
+                posterGeneration?.abort();
+                const generation = new AbortController();
                 posterGeneration = generation;
                 clearPosterResult();
                 Object.entries(itemConfig).forEach(([id, config]) => {
@@ -744,27 +749,20 @@
                     });
                 });
 
-                renderStage.innerHTML = getTemplateHTML(data);
-
-                // Preload
-                const imgs = renderStage.querySelectorAll('img');
-                const promises = Array.from(imgs).map(img => {
-                    if (img.complete) return Promise.resolve();
-                    return new Promise(resolve => { img.onload = resolve; img.onerror = resolve; });
-                });
-
                 summaryModal.classList.remove('hidden');
                 loader.classList.remove('hidden');
                 closeSummary.focus();
 
-                await Promise.all(promises);
-                if (posterGeneration !== generation) return;
-                await new Promise(r => setTimeout(r, 800));
-                if (posterGeneration !== generation) return;
-
+                let artwork;
                 try {
+                    renderStage.innerHTML = getTemplateHTML(data);
+                    artwork = await preparePosterArtwork(renderStage, generation.signal);
+                    if (posterGeneration !== generation) return;
+                    await new Promise(resolve => setTimeout(resolve, 800));
+                    if (posterGeneration !== generation) return;
                     const canvas = await html2canvas(renderStage, {
                         useCORS: true,
+                        imageTimeout: POSTER_ARTWORK_TIMEOUT_MS,
                         scale: 3,
                         backgroundColor: '#111827',
                         width: 900,
@@ -783,12 +781,17 @@
                     downloadSummary.download = filename;
                     loader.classList.add('hidden');
                     resultContainer.classList.remove('hidden');
+                    if (artwork.fallbackCount) {
+                        posterCoverStatus.textContent = `${artwork.fallbackCount} 张图片加载失败或超时，已使用占位图。`;
+                    }
                     downloadSummary.focus();
                 } catch (e) {
                     if (posterGeneration !== generation) return;
                     console.error(e);
                     closePosterPreview(true);
                     alert("生成失败");
+                } finally {
+                    artwork?.release();
                 }
             });
 
