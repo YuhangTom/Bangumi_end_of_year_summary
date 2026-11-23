@@ -81,6 +81,14 @@
                     </div>
                 </div>
 
+                <div class="flex flex-wrap items-center gap-2 mb-4">
+                    <label for="recap-draft" class="text-sm text-gray-300">草稿</label>
+                    <select id="recap-draft" class="min-w-0 max-w-full bg-gray-700 border border-gray-600 rounded-md p-1.5 text-sm"></select>
+                    <button id="new-draft-btn" type="button"
+                        class="bg-gray-700 hover:bg-gray-600 text-white rounded-md px-3 py-1.5 text-sm">新建草稿</button>
+                    <p class="basis-full text-xs text-gray-400">草稿自动保存在此浏览器。为其他年份或账号制作小结时，可以新建草稿。</p>
+                </div>
+
                 <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                     <div class="form-group col-span-2 sm:col-span-1 lg:col-span-1">
                         <div class="flex items-center space-x-3 mb-1">
@@ -98,8 +106,7 @@
                     <div class="form-group">
                         <label for="year" class="block text-xs font-medium text-gray-400 mb-1">年份</label>
                         <input type="number" id="year"
-                            class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500"
-                            value="2025">
+                            class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500">
                     </div>
                     <div class="form-group">
                         <label for="watching-count" class="block text-xs font-medium text-gray-400 mb-1">追番数</label>
@@ -128,7 +135,7 @@
                 </div>
                 <p class="text-xs text-gray-400 mt-2">同步仅统计可见的「看过」收藏，按收藏更新时间估算，数字可手动调整。</p>
                 <p id="sync-status" class="text-xs text-gray-400 mt-1 min-h-[1rem]" role="status"></p>
-                <p class="text-xs text-green-500 mt-1 hidden" id="save-indicator">已自动保存草稿</p>
+                <p class="text-xs text-gray-300 mt-1" id="draft-status" role="status"></p>
             </section>
 
             <section class="bg-gray-800 p-6 rounded-lg shadow-lg border border-gray-700">
@@ -290,18 +297,13 @@
     <div id="render-stage" class="absolute top-0 left-[-9999px] z-[-1] w-[900px] bg-gray-900 text-white"></div>
 
     <script src="src/bangumi.js"></script>
+    <script src="src/drafts.js"></script>
     <script>
         // --- GLOBAL SCOPE VARIABLES ---
         var episodeCounter = 0;
         var currentTargetId = null;
         var currentApiType = 'subject';
         var tempApiData = null;
-
-        window.removeEpisode = function (btn) {
-            btn.closest('.episode-entry').remove();
-            const event = new Event('input', { bubbles: true });
-            document.body.dispatchEvent(event);
-        };
 
         document.addEventListener('DOMContentLoaded', () => {
             const itemConfig = {
@@ -375,6 +377,13 @@
             const renderStage = document.getElementById('render-stage');
             const syncStatus = document.getElementById('sync-status');
             const defaultAvatar = inputs.avatar.src;
+            const currentYear = String(new Date().getFullYear());
+            const draftFields = document.querySelectorAll('.save-target');
+            const draftSelect = document.getElementById('recap-draft');
+            const draftStatus = document.getElementById('draft-status');
+            let drafts = new Map();
+            let activeDraftId = createRecapDraftId();
+            let hasUnsavedDraft = false;
 
             // --- Helper: Update Image Display ---
             function updateImageDisplay(id, url) {
@@ -382,16 +391,43 @@
                 const container = document.getElementById(`img-container-${id}`);
                 const ph = document.getElementById(`placeholder-${id}`);
                 if (img && container && ph) {
-                    img.src = url;
-                    container.classList.remove('hidden');
-                    ph.classList.add('hidden');
+                    if (url) img.src = url;
+                    else img.removeAttribute('src');
+                    container.classList.toggle('hidden', !url);
+                    ph.classList.toggle('hidden', Boolean(url));
                 }
             }
 
             // --- State Management ---
+            function blankDraft() {
+                return { inputs: { year: currentYear }, episodes: [] };
+            }
+
+            function renderDraftOptions() {
+                const labels = new Map();
+                const orderedDrafts = [...drafts].sort(([leftId, left], [rightId, right]) => {
+                    const leftYear = String(left.inputs.year || currentYear);
+                    const rightYear = String(right.inputs.year || currentYear);
+                    return rightYear.localeCompare(leftYear) || leftId.localeCompare(rightId);
+                });
+                draftSelect.replaceChildren();
+                for (const [id, state] of orderedDrafts) {
+                    const year = state.inputs.year || currentYear;
+                    const username = String(state.inputs['bangumi-username'] ?? '').trim();
+                    const label = username ? `${year} · @${username}` : `${year} · 未关联账号`;
+                    const count = (labels.get(label) ?? 0) + 1;
+                    labels.set(label, count);
+                    const option = document.createElement('option');
+                    option.value = id;
+                    option.textContent = count === 1 ? label : `${label} (${count})`;
+                    draftSelect.appendChild(option);
+                }
+                draftSelect.value = activeDraftId;
+            }
+
             function saveState(inputOverrides = {}) {
                 const state = { inputs: {}, episodes: [] };
-                document.querySelectorAll('.save-target').forEach(el => state.inputs[el.id] = el.value);
+                draftFields.forEach(el => state.inputs[el.id] = el.value);
                 Object.assign(state.inputs, inputOverrides);
                 document.querySelectorAll('.episode-entry').forEach((entry) => {
                     const id = entry.id.split('-')[1];
@@ -402,36 +438,92 @@
                         number: document.getElementById(`ep-number-${id}`)?.value || ''
                     });
                 });
-                localStorage.setItem('bgm_summary_state_v9', JSON.stringify(state));
-                document.getElementById('save-indicator').classList.remove('hidden');
-                setTimeout(() => document.getElementById('save-indicator').classList.add('hidden'), 2000);
+                writeRecapDraft(localStorage, activeDraftId, state);
+                const previousInputs = drafts.get(activeDraftId)?.inputs;
+                drafts.set(activeDraftId, state);
+                hasUnsavedDraft = false;
+                if (previousInputs?.year !== state.inputs.year ||
+                    previousInputs?.['bangumi-username'] !== state.inputs['bangumi-username']) {
+                    renderDraftOptions();
+                }
+                draftStatus.textContent = '已自动保存草稿';
             }
 
-            function loadState() {
-                const saved = localStorage.getItem('bgm_summary_state_v9');
-                if (!saved) return;
+            function autosaveDraft() {
+                hasUnsavedDraft = true;
                 try {
-                    const state = JSON.parse(saved);
-                    Object.entries(state.inputs).forEach(([id, val]) => {
-                        const el = document.getElementById(id);
-                        if (el) {
-                            el.value = val;
-                            if (id.startsWith('data-img-') && val) updateImageDisplay(id.replace('data-img-', ''), val);
-                        }
-                    });
-                    if (state.inputs['user-avatar-url']) inputs.avatar.src = state.inputs['user-avatar-url'];
-                    episodesContainer.innerHTML = '';
-                    state.episodes.forEach(ep => addEpisode(ep));
-                    calculateRewatched();
-                } catch (e) { console.error(e); }
+                    saveState();
+                } catch {
+                    draftStatus.textContent = '无法自动保存草稿，请检查浏览器存储';
+                }
             }
+
+            function restoreDraft(state) {
+                draftFields.forEach(el => {
+                    el.value = state.inputs[el.id] ?? (el === inputs.year ? currentYear : '');
+                    if (el.id.startsWith('data-img-')) {
+                        updateImageDisplay(el.id.slice('data-img-'.length), el.value);
+                    }
+                });
+                inputs.avatar.src = inputs.avatarHidden.value || defaultAvatar;
+                episodesContainer.replaceChildren();
+                state.episodes.forEach(episode => addEpisode(episode));
+                calculateRewatched();
+            }
+
+            function loadInitialDraft() {
+                try {
+                    drafts = readRecapDrafts(localStorage);
+                    const lastDraftId = localStorage.getItem(ACTIVE_RECAP_DRAFT_KEY);
+                    if (drafts.has(lastDraftId)) activeDraftId = lastDraftId;
+                    else if (drafts.size) activeDraftId = [...drafts.keys()].sort().at(-1);
+
+                    const legacy = drafts.get(LEGACY_RECAP_DRAFT_ID);
+                    if (legacy && localStorage.getItem(RECAP_DRAFT_PREFIX + LEGACY_RECAP_DRAFT_ID) === null) {
+                        writeRecapDraft(localStorage, LEGACY_RECAP_DRAFT_ID, legacy);
+                    }
+                } catch {
+                    draftStatus.textContent = '无法读取或迁移部分草稿，请检查浏览器存储';
+                }
+                const state = drafts.get(activeDraftId) ?? blankDraft();
+                drafts.set(activeDraftId, state);
+                restoreDraft(state);
+                renderDraftOptions();
+            }
+
+            function switchDraft(id, create = false) {
+                try {
+                    if (hasUnsavedDraft) saveState();
+                    const state = create ? blankDraft() : readRecapDraft(localStorage, id);
+                    if (!state) throw new Error('草稿无法读取');
+                    if (create) writeRecapDraft(localStorage, id, state);
+                    localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, id);
+                    activeDraftId = id;
+                    drafts.set(id, state);
+                    currentTargetId = null;
+                    tempApiData = null;
+                    smartModal.classList.add('hidden');
+                    summaryModal.classList.add('hidden');
+                    restoreDraft(state);
+                    renderDraftOptions();
+                    draftStatus.textContent = create ? '已新建草稿' : '已打开草稿';
+                    syncStatus.textContent = '';
+                } catch {
+                    draftSelect.value = activeDraftId;
+                    draftStatus.textContent = '无法切换草稿，请检查浏览器存储';
+                }
+            }
+
+            draftSelect.addEventListener('change', () => switchDraft(draftSelect.value));
+            document.getElementById('new-draft-btn').addEventListener('click', () => switchDraft(createRecapDraftId(), true));
             document.body.addEventListener('input', (e) => {
-                if (e.target.matches('input') || e.target.matches('.save-target')) saveState();
+                if (e.target.matches('.save-target')) autosaveDraft();
             });
 
             // --- Sync Logic ---
             const syncButton = document.getElementById('sync-user-btn');
             syncButton.addEventListener('click', async () => {
+                const draftId = activeDraftId;
                 const username = inputs.username.value.trim();
                 const year = inputs.year.value;
                 if (!username) {
@@ -454,8 +546,11 @@
 
                 try {
                     const recap = await fetchBangumiRecap(username, year, offset => {
-                        syncStatus.textContent = `正在扫描看过的动画（已读取 ${offset} 条）...`;
+                        if (draftId === activeDraftId) {
+                            syncStatus.textContent = `正在扫描看过的动画（已读取 ${offset} 条）...`;
+                        }
                     });
+                    if (draftId !== activeDraftId) return;
                     if (inputs.username.value.trim() !== username || inputs.year.value !== year ||
                         countFields.some((field, index) => field.value !== previousCounts[index])) {
                         syncStatus.textContent = '同步期间表单已修改，请重新同步';
@@ -477,7 +572,7 @@
                     calculateRewatched();
                     syncStatus.textContent = "同步完成！";
                 } catch (error) {
-                    syncStatus.textContent = `同步失败：${error.message}`;
+                    if (draftId === activeDraftId) syncStatus.textContent = `同步失败：${error.message}`;
                 } finally {
                     btnText.textContent = "同步数据";
                     loader.classList.add('hidden');
@@ -487,7 +582,7 @@
 
             function calculateRewatched() {
                 const diff = (parseInt(inputs.watched.value) || 0) - (parseInt(inputs.watching.value) || 0);
-                inputs.rewatched.value = diff > 0 ? diff : 0;
+                inputs.rewatched.value = inputs.watched.value || inputs.watching.value ? Math.max(diff, 0) : '';
             }
             inputs.watched.addEventListener('input', calculateRewatched);
             inputs.watching.addEventListener('input', calculateRewatched);
@@ -495,7 +590,7 @@
             // --- Generate Image Logic ---
             document.getElementById('generate-summary').addEventListener('click', async () => {
                 const data = {
-                    year: inputs.year.value || '2025',
+                    year: inputs.year.value || currentYear,
                     watching: inputs.watching.value || '0',
                     watched: inputs.watched.value || '0',
                     rewatched: inputs.rewatched.value || '0',
@@ -716,29 +811,35 @@
                 const entry = document.createElement('div');
                 entry.className = 'episode-entry flex items-end space-x-4 p-3 bg-gray-700/50 rounded-lg border border-gray-600 mb-4';
                 entry.id = `episode-${uniqueId}`;
-                const imgDisplayClass = data.img ? '' : 'hidden';
-                const placeDisplayClass = data.img ? 'hidden' : '';
                 entry.innerHTML = `
                     <div class="w-1/3 manual-container">
                         <label class="block text-xs font-medium text-gray-400 mb-1">动画</label>
                         <div class="relative manual-trigger group" data-target-id="${animeId}" data-api-type="subject">
                             <div class="w-full h-24 bg-transparent rounded-md overflow-hidden border border-gray-700 flex items-center justify-center relative">
-                                <div id="img-container-${animeId}" class="w-full h-full ${imgDisplayClass} flex items-center justify-center">
-                                    <img id="img-${animeId}" src="${data.img || ''}" class="save-target-img max-w-full max-h-full" style="width: auto; height: auto;">
+                                <div id="img-container-${animeId}" class="w-full h-full hidden flex items-center justify-center">
+                                    <img id="img-${animeId}" class="save-target-img max-w-full max-h-full" style="width: auto; height: auto;">
                                 </div>
-                                <div id="placeholder-${animeId}" class="absolute inset-0 flex flex-col items-center justify-center cursor-pointer border border-dashed border-gray-500 text-gray-500 hover:border-indigo-500 ${placeDisplayClass}"><span class="text-xs">添加</span></div>
+                                <div id="placeholder-${animeId}" class="absolute inset-0 flex flex-col items-center justify-center cursor-pointer border border-dashed border-gray-500 text-gray-500 hover:border-indigo-500"><span class="text-xs">添加</span></div>
                             </div>
-                            <input type="hidden" id="data-name-${animeId}" class="save-target" value="${data.name || ''}"><input type="hidden" id="data-img-${animeId}" class="save-target" value="${data.img || ''}">
+                            <input type="hidden" id="data-name-${animeId}" class="save-target"><input type="hidden" id="data-img-${animeId}" class="save-target">
                         </div>
                     </div>
                     <div class="flex-1">
-                        <label class="block text-xs font-medium text-gray-400 mb-1">集数</label>
-                        <input type="number" id="ep-number-${uniqueId}" class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-sm" placeholder="Ep." value="${data.number || ''}">
-                        <button class="text-red-400 text-xs mt-2 hover:underline" onclick="removeEpisode(this)">删除</button>
+                        <label for="ep-number-${uniqueId}" class="block text-xs font-medium text-gray-400 mb-1">集数</label>
+                        <input type="number" id="ep-number-${uniqueId}" class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-sm" placeholder="Ep.">
+                        <button type="button" class="text-red-400 text-xs mt-2 hover:underline">删除</button>
                     </div>`;
                 episodesContainer.appendChild(entry);
+                entry.querySelector(`#data-name-${animeId}`).value = data.name ?? '';
+                entry.querySelector(`#data-img-${animeId}`).value = data.img ?? '';
+                entry.querySelector(`#ep-number-${uniqueId}`).value = data.number ?? '';
+                updateImageDisplay(animeId, data.img);
+                entry.querySelector('button').addEventListener('click', () => {
+                    entry.remove();
+                    autosaveDraft();
+                });
             }
-            document.getElementById('add-episode-btn').addEventListener('click', () => { addEpisode(); saveState(); });
+            document.getElementById('add-episode-btn').addEventListener('click', () => { addEpisode(); autosaveDraft(); });
 
             document.querySelectorAll('.close-modal-btn').forEach(b => b.addEventListener('click', () => smartModal.classList.add('hidden')));
             document.getElementById('close-result-modal').addEventListener('click', () => summaryModal.classList.add('hidden'));
@@ -747,6 +848,7 @@
                 if (trigger) {
                     currentTargetId = trigger.dataset.targetId;
                     currentApiType = trigger.dataset.apiType || 'subject';
+                    tempApiData = null;
                     document.getElementById('api-id-input').value = '';
                     document.getElementById('api-preview').classList.add('hidden');
                     document.getElementById('tab-id').classList.remove('hidden');
@@ -767,29 +869,34 @@
             document.getElementById('fetch-api-btn').addEventListener('click', async () => {
                 const id = document.getElementById('api-id-input').value;
                 if (!id) return;
+                const draftId = activeDraftId;
+                const targetId = currentTargetId;
                 const endpoint = currentApiType === 'subject' ? `https://api.bgm.tv/v0/subjects/${id}` : `https://api.bgm.tv/v0/${currentApiType}s/${id}`;
                 try {
                     const res = await fetch(endpoint);
                     if (!res.ok) throw new Error("ID Error");
                     const d = await res.json();
+                    if (draftId !== activeDraftId || targetId !== currentTargetId) return;
                     const name = d.name;
                     const img = (d.images?.large || d.images?.medium || '').replace('http:', 'https:');
                     tempApiData = { name, img };
                     document.getElementById('api-preview-title').textContent = name;
                     document.getElementById('api-preview-img').src = `https://images.weserv.nl/?url=${encodeURIComponent(img)}&output=webp`;
                     document.getElementById('api-preview').classList.remove('hidden');
-                } catch (e) { alert("ID Error"); }
+                } catch {
+                    if (draftId === activeDraftId && targetId === currentTargetId) alert("ID Error");
+                }
             });
             document.getElementById('confirm-api-btn').addEventListener('click', () => {
-                if (tempApiData) { updateImageDisplay(currentTargetId, tempApiData.img); document.getElementById(`data-name-${currentTargetId}`).value = tempApiData.name; document.getElementById(`data-img-${currentTargetId}`).value = tempApiData.img; saveState(); smartModal.classList.add('hidden'); }
+                if (tempApiData) { updateImageDisplay(currentTargetId, tempApiData.img); document.getElementById(`data-name-${currentTargetId}`).value = tempApiData.name; document.getElementById(`data-img-${currentTargetId}`).value = tempApiData.img; autosaveDraft(); smartModal.classList.add('hidden'); }
             });
             document.getElementById('manual-confirm-btn').addEventListener('click', () => {
                 const name = document.getElementById('manual-name').value;
                 const img = document.getElementById('manual-image-url').value;
-                if (name && img) { updateImageDisplay(currentTargetId, img); document.getElementById(`data-name-${currentTargetId}`).value = name; document.getElementById(`data-img-${currentTargetId}`).value = img; saveState(); smartModal.classList.add('hidden'); }
+                if (name && img) { updateImageDisplay(currentTargetId, img); document.getElementById(`data-name-${currentTargetId}`).value = name; document.getElementById(`data-img-${currentTargetId}`).value = img; autosaveDraft(); smartModal.classList.add('hidden'); }
             });
 
-            loadState();
+            loadInitialDraft();
         });
     </script>
 </body>
