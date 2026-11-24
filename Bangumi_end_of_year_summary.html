@@ -150,10 +150,8 @@
                 <div class="export-controls">
                     <label for="poster-format" class="export-label">图片尺寸</label>
                     <select id="poster-format" class="field">
-                        <option value="full">完整长图</option>
-                        <option value="4k">4K 横版</option>
-                        <option value="qhd">2K / QHD 横版</option>
-                        <option value="mobile">手机竖版</option>
+                        <option value="full">竖版长图</option>
+                        <option value="4k">4K 宽图</option>
                     </select>
                     <button id="generate-summary" type="button" class="button button-primary">生成年度小结图片</button>
                 </div>
@@ -776,7 +774,7 @@
                     renderStage.style.width = `${format.width}px`;
                     renderStage.style.setProperty('--poster-height', `${format.height ?? 0}px`);
                     renderStage.innerHTML = getTemplateHTML(data, format.layout);
-                    const fit = format.height ? fitFixedPoster(renderStage.firstElementChild, format.height) : null;
+                    const fit = format.height ? fitWidePoster(renderStage.firstElementChild, format.height) : null;
                     artwork = await preparePosterArtwork(renderStage, generation.signal);
                     if (posterGeneration !== generation) return;
                     await new Promise(resolve => setTimeout(resolve, 800));
@@ -806,7 +804,7 @@
                         const changes = [];
                         if (fit.shortened) changes.push(`缩短了 ${fit.shortened} 个标题`);
                         if (fit.omitted) changes.push(`省略了 ${fit.omitted} 条单集`);
-                        notices.push(`此尺寸${changes.join('、')}。选择「完整长图」可查看全部内容。`);
+                        notices.push(`此尺寸${changes.join('、')}。选择「竖版长图」可查看全部内容。`);
                     }
                     if (artwork.fallbackCount) {
                         notices.push(`${artwork.fallbackCount} 张图片加载失败或超时，已使用占位图。`);
@@ -821,7 +819,7 @@
                     loader.classList.add('hidden');
                     posterGenerationError.hidden = false;
                     posterGenerationError.textContent = format.height
-                        ? '生成失败。关闭后可重试，或选择「完整长图」。'
+                        ? '生成失败。关闭后可重试，或选择「竖版长图」。'
                         : '生成失败。关闭后可重试。';
                 } finally {
                     artwork?.release();

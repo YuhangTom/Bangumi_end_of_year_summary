@@ -2,9 +2,7 @@ const POSTER_ARTWORK_TIMEOUT_MS = 5000;
 const POSTER_ARTWORK_PLACEHOLDER = '<span class="poster-placeholder" aria-hidden="true"></span>';
 const POSTER_FORMATS = new Map([
     ['full', { layout: 'full', width: 900, scale: 3 }],
-    ['4k', { layout: 'landscape', width: 1280, height: 720, scale: 3 }],
-    ['qhd', { layout: 'landscape', width: 1280, height: 720, scale: 2 }],
-    ['mobile', { layout: 'portrait', width: 540, height: 960, scale: 2 }]
+    ['4k', { layout: 'landscape', width: 1280, height: 720, scale: 3 }]
 ]);
 
 function waitForPosterArtwork(img, url, signal) {
@@ -101,7 +99,6 @@ function encodePosterPNG(canvas) {
 function getTemplateHTML(data, layout = 'full') {
     const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
     const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
-    const hasPick = item => Boolean(item?.name?.trim() || item?.img?.trim());
 
     const artwork = url => {
         if (!url?.trim()) return POSTER_ARTWORK_PLACEHOLDER;
@@ -115,34 +112,39 @@ function getTemplateHTML(data, layout = 'full') {
         ? `<p class="poster-label">${escapeHTML(label)}</p>`
         : '';
 
+    const cardTitle = name => `<p class="poster-card-title title-text">${escapeHTML(name?.trim() || '—')}</p>`;
+
     const itemCard = (item, label) => `
         <div class="poster-card">
             ${cardLabel(label)}
-            ${item.img?.trim() ? `<div class="poster-artwork">${artwork(item.img)}</div>` : ''}
-            ${item.name?.trim() ? `<p class="poster-card-title title-text">${escapeHTML(item.name)}</p>` : ''}
+            <div class="poster-artwork">${artwork(item.img)}</div>
+            ${cardTitle(item.name)}
         </div>`;
 
-    const characterPair = members => `
+    const characterPair = members => {
+        const names = members.map(member => member.name?.trim());
+        const pairName = names.some(Boolean) ? names.map(name => name || '—').join(' × ') : '';
+        return `
         <div class="poster-card">
             ${cardLabel('CP')}
-            ${members.some(member => member.img?.trim()) ? `<div class="poster-pair">
+            <div class="poster-pair">
                 ${members.map(member => `<div class="poster-artwork">${artwork(member.img)}</div>`).join('')}
-            </div>` : ''}
-            <p class="poster-card-title title-text">${escapeHTML(members.map(member => member.name).filter(name => name?.trim()).join(' × ') || 'CP')}</p>
+            </div>
+            ${cardTitle(pairName)}
         </div>`;
+    };
 
     const episodeCard = episode => `
         <div class="poster-card poster-episode">
-            ${episode.img?.trim() ? `<div class="poster-artwork">${artwork(episode.img)}</div>` : ''}
-            ${episode.name?.trim() || episode.number ? `<div class="poster-episode-copy">
-                ${episode.name?.trim() ? `<p class="poster-card-title title-text">${escapeHTML(episode.name)}</p>` : ''}
+            <div class="poster-artwork">${artwork(episode.img)}</div>
+            <div class="poster-episode-copy">
+                ${cardTitle(episode.name)}
                 ${episode.number ? `<p class="poster-label">Ep. ${escapeHTML(episode.number)}</p>` : ''}
-            </div>` : ''}
+            </div>
         </div>`;
 
     const pickCards = (ids, withLabel = true) => ids
-        .map(id => data.items[id])
-        .filter(hasPick)
+        .map(id => data.items[id] ?? {})
         .map(item => itemCard(item, withLabel ? item.label : ''));
 
     const grid = (cards, maxColumns) => cards.length
@@ -151,7 +153,7 @@ function getTemplateHTML(data, layout = 'full') {
         </div>`
         : '';
 
-    const section = (title, body, style = '') => body && `
+    const section = (title, body, style = '') => `
         <section class="poster-section${style ? ` ${style}` : ''}">
             <h2>${escapeHTML(title)}</h2>
             ${body}
@@ -159,50 +161,51 @@ function getTemplateHTML(data, layout = 'full') {
 
     const anime = pickCards(['rank-air-1', 'rank-end-1', 'rank-end-2', 'rank-end-3']);
     const characters = pickCards(['char-female', 'char-male', 'char-other']);
-    const pair = [data.items['cp-1'], data.items['cp-2']].filter(hasPick);
-    if (pair.length) characters.push(characterPair(pair));
+    characters.push(characterPair([data.items['cp-1'] ?? {}, data.items['cp-2'] ?? {}]));
     const people = pickCards(['staff-seiyuu-female', 'staff-seiyuu-male', 'music-artist']);
     const music = ['OP', 'ED', 'IN'].map(label => {
         const ids = [1, 2, 3].map(position => `music-${label.toLowerCase()}-${position}`);
-        const row = grid(pickCards(ids, false), 3);
-        return row && `<div class="poster-music-row"><h3>${label}</h3>${row}</div>`;
+        return `<div class="poster-music-row"><h3>${label}</h3>${grid(pickCards(ids, false), 3)}</div>`;
     }).join('');
-    const episodes = data.episodes.filter(hasPick).map(episodeCard);
+    const episodes = data.episodes
+        .filter(episode => episode.name?.trim() || episode.img?.trim() || episode.number)
+        .map(episodeCard);
     const counts = [
         ['追番', data.watching], ['补番', data.rewatched], ['看番', data.watched], ['累计', data.total]
     ];
-    const episodeColumns = { full: 5, landscape: 4, portrait: 3 }[layout];
+    const episodeColumns = layout === 'landscape' ? 4 : 5;
+    const episodeGrid = `${grid(episodes, episodeColumns)}
+        <div class="poster-card poster-episode-empty"${episodes.length ? ' hidden' : ''}>—</div>`;
     const awards = section('年度动画', grid(anime, 4))
         + section('年度角色', grid(characters, 4))
-        + section('年度声优 & 歌手', grid(people, 3), 'poster-people-section');
+        + section('年度声优 & 歌手', grid(people, 3));
     const extras = section('年度音乐', music)
-        + section('年度单集', grid(episodes, episodeColumns), 'poster-episode-section');
+        + section('年度单集', episodeGrid, 'poster-episode-section');
 
     return `
-        <article class="poster poster--${layout}${layout === 'full' ? '' : ' poster--fixed'}">
+        <article class="poster poster--${layout}">
             <div class="poster-intro">
-            <header class="poster-masthead">
-                <div class="poster-edition">
-                    <p class="poster-brand" lang="en">Bangumi</p>
-                    <p class="poster-year">${escapeHTML(data.year)}</p>
-                    <h1>年度小结</h1>
-                </div>
-                ${data.avatar?.trim() || data.nickname?.trim() ? `<div class="poster-profile">
-                    ${data.avatar?.trim() ? `<div class="poster-avatar">${artwork(data.avatar)}</div>` : ''}
-                    ${data.nickname?.trim() ? `<p class="title-text">@${escapeHTML(data.nickname)}</p>` : ''}
-                </div>` : ''}
-            </header>
-
-            <dl class="poster-counts">
-                ${counts.map(([label, value]) => `
-                    <div><dt>${label}</dt><dd>${escapeHTML(value)}</dd></div>
-                `).join('')}
-            </dl>
+                <header class="poster-masthead">
+                    <div class="poster-edition">
+                        <p class="poster-brand" lang="en">Bangumi</p>
+                        <p class="poster-year">${escapeHTML(data.year)}</p>
+                        <h1>年度小结</h1>
+                    </div>
+                    ${data.avatar?.trim() || data.nickname?.trim() ? `<div class="poster-profile">
+                        ${data.avatar?.trim() ? `<div class="poster-avatar">${artwork(data.avatar)}</div>` : ''}
+                        ${data.nickname?.trim() ? `<p class="title-text">@${escapeHTML(data.nickname)}</p>` : ''}
+                    </div>` : ''}
+                </header>
+                <dl class="poster-counts">
+                    ${counts.map(([label, value]) => `
+                        <div><dt>${label}</dt><dd>${escapeHTML(value)}</dd></div>
+                    `).join('')}
+                </dl>
             </div>
-            ${awards || extras ? `<div class="poster-sections">
-                ${awards ? `<div class="poster-lane">${awards}</div>` : ''}
-                ${extras ? `<div class="poster-lane">${extras}</div>` : ''}
-            </div>` : ''}
+            <div class="poster-sections">
+                <div class="poster-lane">${awards}</div>
+                <div class="poster-lane">${extras}</div>
+            </div>
             <footer class="poster-footer"><span lang="en">Designed by Konico</span><span class="poster-omissions"></span></footer>
         </article>`;
 }
@@ -218,18 +221,18 @@ function largestFittingCount(max, fits) {
     return low;
 }
 
-function fitFixedPoster(poster, height) {
-    const episodeSection = poster.querySelector('.poster-episode-section');
+function fitWidePoster(poster, height) {
     const episodeCards = [...poster.querySelectorAll('.poster-episode')];
     const omissions = poster.querySelector('.poster-omissions');
     const fits = () => poster.getBoundingClientRect().height <= height;
     let omitted = 0;
 
-    if (episodeSection && !fits()) {
-        const lane = episodeSection.parentElement;
+    if (episodeCards.length && !fits()) {
+        const grid = poster.querySelector('.poster-episode-section .poster-grid');
+        const empty = poster.querySelector('.poster-episode-empty');
         const showEpisodes = count => {
-            episodeSection.hidden = count === 0;
-            lane.hidden = count === 0 && lane.children.length === 1;
+            grid.hidden = count === 0;
+            empty.hidden = count !== 0;
             episodeCards.forEach((card, index) => { card.hidden = index >= count; });
             omissions.textContent = `另有 ${episodeCards.length - count} 条单集`;
         };
@@ -240,9 +243,8 @@ function fitFixedPoster(poster, height) {
         showEpisodes(visible);
         omitted = episodeCards.length - visible;
         episodeCards.slice(visible).forEach(card => card.remove());
-        if (lane.hidden) lane.remove();
     }
-    if (!fits()) throw new Error('固定尺寸无法容纳此草稿，请选择完整长图。');
+    if (!fits()) throw new Error('宽图无法容纳此草稿，请选择竖版长图。');
 
     let shortened = 0;
     poster.querySelectorAll('.title-text').forEach(title => {
