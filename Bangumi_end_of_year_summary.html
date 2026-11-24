@@ -147,7 +147,16 @@
         <footer class="action-bar">
             <div class="page-width">
                 <small lang="en">Designed by Konico</small>
-                <button id="generate-summary" type="button" class="button button-primary">生成年度小结图片</button>
+                <div class="export-controls">
+                    <label for="poster-format" class="export-label">图片尺寸</label>
+                    <select id="poster-format" class="field">
+                        <option value="full">完整长图</option>
+                        <option value="4k">4K 横版</option>
+                        <option value="qhd">2K / QHD 横版</option>
+                        <option value="mobile">手机竖版</option>
+                    </select>
+                    <button id="generate-summary" type="button" class="button button-primary">生成年度小结图片</button>
+                </div>
             </div>
         </footer>
     </div>
@@ -238,10 +247,12 @@
                 <span class="loader" aria-hidden="true"></span>
                 <p>正在生成高清图片…</p>
             </div>
+            <p id="poster-generation-error" class="error" role="alert" hidden></p>
             <div id="result-container" class="hidden">
                 <div class="preview-actions">
                     <a id="download-summary" class="button button-primary">下载 PNG</a>
-                    <p id="poster-cover-status" class="note" role="status"></p>
+                    <p id="poster-dimensions" class="note"></p>
+                    <p id="poster-export-status" class="note" role="status"></p>
                 </div>
                 <div id="image-wrapper" tabindex="0" role="region" aria-label="小结图片"></div>
             </div>
@@ -338,9 +349,12 @@
             const episodesContainer = document.getElementById('episodes-container');
             const summaryModal = document.getElementById('summary-modal');
             const generateSummary = document.getElementById('generate-summary');
+            const posterFormatSelect = document.getElementById('poster-format');
             const closeSummary = document.getElementById('close-result-modal');
             const downloadSummary = document.getElementById('download-summary');
-            const posterCoverStatus = document.getElementById('poster-cover-status');
+            const posterDimensions = document.getElementById('poster-dimensions');
+            const posterExportStatus = document.getElementById('poster-export-status');
+            const posterGenerationError = document.getElementById('poster-generation-error');
             const smartModal = document.getElementById('smart-modal');
             const resultContainer = document.getElementById('result-container');
             const imageWrapper = document.getElementById('image-wrapper');
@@ -688,7 +702,10 @@
                 imageWrapper.replaceChildren();
                 downloadSummary.removeAttribute('href');
                 downloadSummary.removeAttribute('download');
-                posterCoverStatus.textContent = '';
+                posterDimensions.textContent = '';
+                posterExportStatus.textContent = '';
+                posterGenerationError.hidden = true;
+                posterGenerationError.textContent = '';
                 if (posterURL) {
                     URL.revokeObjectURL(posterURL);
                     posterURL = null;
@@ -723,7 +740,9 @@
                     items: {},
                     episodes: []
                 };
-                const filename = getPosterFilename(data.year, inputs.username.value);
+                const formatId = posterFormatSelect.value;
+                const format = POSTER_FORMATS.get(formatId);
+                const filename = getPosterFilename(data.year, inputs.username.value, formatId);
                 posterGeneration?.abort();
                 const generation = new AbortController();
                 posterGeneration = generation;
@@ -747,13 +766,17 @@
                     });
                 });
 
+                summaryModal.dataset.posterLayout = format.layout;
                 summaryModal.classList.remove('hidden');
                 loader.classList.remove('hidden');
                 closeSummary.focus();
 
                 let artwork;
                 try {
-                    renderStage.innerHTML = getTemplateHTML(data);
+                    renderStage.style.width = `${format.width}px`;
+                    renderStage.style.setProperty('--poster-height', `${format.height ?? 0}px`);
+                    renderStage.innerHTML = getTemplateHTML(data, format.layout);
+                    const fit = format.height ? fitFixedPoster(renderStage.firstElementChild, format.height) : null;
                     artwork = await preparePosterArtwork(renderStage, generation.signal);
                     if (posterGeneration !== generation) return;
                     await new Promise(resolve => setTimeout(resolve, 800));
@@ -761,10 +784,11 @@
                     const canvas = await html2canvas(renderStage, {
                         useCORS: true,
                         imageTimeout: POSTER_ARTWORK_TIMEOUT_MS,
-                        scale: 3,
+                        scale: format.scale,
                         backgroundColor: null,
-                        width: 900,
-                        windowWidth: 900
+                        width: format.width,
+                        height: format.height,
+                        windowWidth: format.width
                     });
                     if (posterGeneration !== generation) return;
                     const png = await encodePosterPNG(canvas);
@@ -776,17 +800,29 @@
                     imageWrapper.appendChild(img);
                     downloadSummary.href = posterURL;
                     downloadSummary.download = filename;
+                    posterDimensions.textContent = `${canvas.width} × ${canvas.height} px`;
+                    const notices = [];
+                    if (fit?.shortened || fit?.omitted) {
+                        const changes = [];
+                        if (fit.shortened) changes.push(`缩短了 ${fit.shortened} 个标题`);
+                        if (fit.omitted) changes.push(`省略了 ${fit.omitted} 条单集`);
+                        notices.push(`此尺寸${changes.join('、')}。选择「完整长图」可查看全部内容。`);
+                    }
+                    if (artwork.fallbackCount) {
+                        notices.push(`${artwork.fallbackCount} 张图片加载失败或超时，已使用占位图。`);
+                    }
+                    posterExportStatus.textContent = notices.join(' ');
                     loader.classList.add('hidden');
                     resultContainer.classList.remove('hidden');
-                    if (artwork.fallbackCount) {
-                        posterCoverStatus.textContent = `${artwork.fallbackCount} 张图片加载失败或超时，已使用占位图。`;
-                    }
                     downloadSummary.focus();
                 } catch (e) {
                     if (posterGeneration !== generation) return;
                     console.error(e);
-                    closePosterPreview(true);
-                    alert("生成失败");
+                    loader.classList.add('hidden');
+                    posterGenerationError.hidden = false;
+                    posterGenerationError.textContent = format.height
+                        ? '生成失败。关闭后可重试，或选择「完整长图」。'
+                        : '生成失败。关闭后可重试。';
                 } finally {
                     artwork?.release();
                 }
