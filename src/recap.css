@@ -155,7 +155,7 @@ button:disabled { cursor: wait; opacity: .65; }
     gap: 8px;
 }
 
-.music-section .pick-grid + .pick-grid { margin-top: 18px; }
+.music-group + .music-group { margin-top: 18px; }
 
 .field-label {
     display: block;
@@ -327,11 +327,6 @@ button:disabled { cursor: wait; opacity: .65; }
     display: flex;
     align-items: center;
     gap: 8px;
-}
-
-.export-label {
-    font-size: .875rem;
-    white-space: nowrap;
 }
 
 .export-controls select { width: auto; }
@@ -578,14 +573,6 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
     .export-controls {
         width: 100%;
         justify-content: space-between;
-    }
-
-    .export-label {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        clip-path: inset(50%);
-        overflow: hidden;
     }
 
     .modal { padding: 10px; }
