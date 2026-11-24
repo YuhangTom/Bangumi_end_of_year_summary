@@ -5,143 +5,85 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bangumi 年度小结生成器</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="src/recap.css">
     <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-        }
-
-        ::-webkit-scrollbar {
-            width: 8px;
-        }
-
-        ::-webkit-scrollbar-track {
-            background: #1f2937;
-        }
-
-        ::-webkit-scrollbar-thumb {
-            background: #4b5563;
-            border-radius: 4px;
-        }
-
-        ::-webkit-scrollbar-thumb:hover {
-            background: #6b7280;
-        }
-
-        .loader {
-            border: 3px solid #f3f3f3;
-            border-radius: 50%;
-            border-top: 3px solid #6366f1;
-            width: 20px;
-            height: 20px;
-            animation: spin 1s linear infinite;
-        }
-
-        @keyframes spin {
-            0% {
-                transform: rotate(0deg);
-            }
-
-            100% {
-                transform: rotate(360deg);
-            }
-        }
-
-        .title-text {
-            word-break: break-word;
-            white-space: normal;
-            line-height: 1.3;
-        }
-    </style>
 </head>
 
-<body class="bg-gray-900 text-gray-200 min-h-screen pb-24">
-
-    <div class="container mx-auto p-4 md:p-8 max-w-5xl" data-html2canvas-ignore>
-        <header class="text-center mb-8">
-            <h1 class="text-4xl font-bold text-white">Bangumi 年度小结生成器</h1>
-            <p class="text-gray-400 mt-2">Designed by Konico · Powered by AI</p>
+<body>
+    <div data-html2canvas-ignore>
+        <header class="site-header">
+            <div class="page-width">
+                <div class="header-top">
+                    <span class="wordmark" lang="en">Bangumi</span>
+                    <div class="draft-controls">
+                        <label for="recap-draft">草稿</label>
+                        <select id="recap-draft" aria-describedby="draft-note"></select>
+                        <button id="new-draft-btn" type="button" class="button">新建草稿</button>
+                    </div>
+                </div>
+                <h1>年度小结</h1>
+                <p id="draft-note" class="note">草稿自动保存在此浏览器。为其他年份或账号制作小结时，可以新建草稿。</p>
+                <p id="draft-status" class="note" role="status"></p>
+            </div>
         </header>
 
-        <main class="space-y-8">
-            <section class="bg-gray-800 p-6 rounded-lg shadow-lg border border-gray-700">
-                <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
-                    <h2 class="text-2xl font-semibold">用户数据</h2>
-                    <div class="flex items-center space-x-2">
-                        <input type="text" id="bangumi-username"
-                            class="save-target bg-gray-700 border border-gray-600 rounded-md p-1.5 text-sm w-32 focus:ring-2 focus:ring-indigo-500"
-                            placeholder="Bangumi ID">
-                        <button id="sync-user-btn"
-                            class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-md text-sm flex items-center transition">
+        <main class="page-width editor">
+            <section class="editor-section">
+                <div class="section-heading">
+                    <h2>用户数据</h2>
+                    <div class="field-row account">
+                        <label for="bangumi-username" class="sr-only">Bangumi ID</label>
+                        <input type="text" id="bangumi-username" class="save-target field" placeholder="Bangumi ID">
+                        <button id="sync-user-btn" type="button" class="button">
                             <span class="btn-text">同步数据</span>
-                            <div class="loader ml-2 hidden"></div>
+                            <span class="loader hidden" aria-hidden="true"></span>
                         </button>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 mb-4">
-                    <label for="recap-draft" class="text-sm text-gray-300">草稿</label>
-                    <select id="recap-draft" class="min-w-0 max-w-full bg-gray-700 border border-gray-600 rounded-md p-1.5 text-sm"></select>
-                    <button id="new-draft-btn" type="button"
-                        class="bg-gray-700 hover:bg-gray-600 text-white rounded-md px-3 py-1.5 text-sm">新建草稿</button>
-                    <p class="basis-full text-xs text-gray-400">草稿自动保存在此浏览器。为其他年份或账号制作小结时，可以新建草稿。</p>
+                <div class="profile">
+                    <img id="user-avatar-preview" alt="" class="profile-avatar" hidden>
+                    <div>
+                        <label for="user-nickname" class="field-label">昵称</label>
+                        <input type="text" id="user-nickname" class="save-target profile-name"
+                            placeholder="等待同步" readonly>
+                        <input type="hidden" id="user-avatar-url" class="save-target">
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                    <div class="form-group col-span-2 sm:col-span-1 lg:col-span-1">
-                        <div class="flex items-center space-x-3 mb-1">
-                            <img id="user-avatar-preview" src="https://placehold.co/100x100/1f2937/6b7280?text=User"
-                                class="w-10 h-10 rounded-full border-2 border-gray-600 object-cover">
-                            <div>
-                                <label class="block text-xs text-gray-400">昵称</label>
-                                <input type="text" id="user-nickname"
-                                    class="save-target bg-transparent border-none p-0 text-sm font-semibold text-white w-full focus:ring-0"
-                                    placeholder="等待同步..." readonly>
-                                <input type="hidden" id="user-avatar-url" class="save-target">
-                            </div>
-                        </div>
+                <div class="count-grid">
+                    <div>
+                        <label for="year" class="field-label">年份</label>
+                        <input type="number" id="year" class="save-target field">
                     </div>
-                    <div class="form-group">
-                        <label for="year" class="block text-xs font-medium text-gray-400 mb-1">年份</label>
-                        <input type="number" id="year"
-                            class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                    <div class="form-group">
-                        <label for="watching-count" class="block text-xs font-medium text-gray-400 mb-1">追番数</label>
+                    <div>
+                        <label for="watching-count" class="field-label">追番数</label>
                         <input type="number" id="watching-count" min="0" step="1"
-                            class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500"
-                            placeholder="年内播出且看过">
+                            class="save-target field" placeholder="年内播出且看过">
                     </div>
-                    <div class="form-group">
-                        <label for="rewatched-count" class="block text-xs font-medium text-gray-400 mb-1">补番数</label>
-                        <input type="number" id="rewatched-count"
-                            class="w-full bg-gray-600 border border-gray-500 rounded-md p-2 cursor-not-allowed text-gray-300"
-                            placeholder="= 看番 - 追番" readonly>
+                    <div>
+                        <label for="rewatched-count" class="field-label">补番数</label>
+                        <input type="number" id="rewatched-count" class="field" placeholder="= 看番 - 追番" readonly>
                     </div>
-                    <div class="form-group">
-                        <label for="watched-count" class="block text-xs font-medium text-gray-400 mb-1">看番数</label>
+                    <div>
+                        <label for="watched-count" class="field-label">看番数</label>
                         <input type="number" id="watched-count" min="0" step="1"
-                            class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500"
-                            placeholder="年内看过">
+                            class="save-target field" placeholder="年内看过">
                     </div>
-                    <div class="form-group">
-                        <label for="total-watched" class="block text-xs font-medium text-gray-400 mb-1">累计看番数</label>
+                    <div>
+                        <label for="total-watched" class="field-label">累计看番数</label>
                         <input type="number" id="total-watched" min="0" step="1"
-                            class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 focus:ring-2 focus:ring-indigo-500"
-                            placeholder="截至该年看过">
+                            class="save-target field" placeholder="截至该年看过">
                     </div>
                 </div>
-                <p id="count-error" class="text-sm text-red-300 mt-2 empty:mt-0" role="alert"></p>
-                <p class="text-xs text-gray-400 mt-2">同步仅统计可见的「看过」收藏，按收藏更新时间估算，数字可手动调整。留空的统计项在图片中显示为「—」。</p>
-                <p id="sync-status" class="text-xs text-gray-400 mt-1 min-h-[1rem]" role="status"></p>
-                <p class="text-xs text-gray-300 mt-1" id="draft-status" role="status"></p>
+                <p id="count-error" class="note error" role="alert"></p>
+                <p class="note">同步仅统计可见的「看过」收藏，按收藏更新时间估算，数字可手动调整。留空的统计项在图片中显示为「—」。</p>
+                <p id="sync-status" class="note" role="status"></p>
             </section>
 
-            <section class="bg-gray-800 p-6 rounded-lg shadow-lg border border-gray-700">
-                <h2 class="text-2xl font-semibold mb-4 border-b border-gray-700 pb-2">年度动画</h2>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <section class="editor-section">
+                <h2 class="section-heading">年度动画</h2>
+                <div class="pick-grid">
                     <div id="rank-air-1" class="manual-container"></div>
                     <div id="rank-end-1" class="manual-container"></div>
                     <div id="rank-end-2" class="manual-container"></div>
@@ -149,187 +91,164 @@
                 </div>
             </section>
 
-            <section class="bg-gray-800 p-6 rounded-lg shadow-lg border border-gray-700">
-                <h2 class="text-2xl font-semibold mb-4 border-b border-gray-700 pb-2">年度角色</h2>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <section class="editor-section">
+                <h2 class="section-heading">年度角色</h2>
+                <div class="pick-grid">
                     <div id="char-female" class="manual-container"></div>
                     <div id="char-male" class="manual-container"></div>
                     <div id="char-other" class="manual-container"></div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-1">CP</label>
-                        <div class="flex space-x-2">
-                            <div id="cp-1" class="w-1/2 manual-container" data-label-hidden="true"></div>
-                            <div id="cp-2" class="w-1/2 manual-container" data-label-hidden="true"></div>
+                        <span class="field-label">CP</span>
+                        <div class="pick-pair">
+                            <div id="cp-1" class="manual-container" data-label-hidden="true"></div>
+                            <div id="cp-2" class="manual-container" data-label-hidden="true"></div>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <section class="bg-gray-800 p-6 rounded-lg shadow-lg border border-gray-700">
-                <h2 class="text-2xl font-semibold mb-4 border-b border-gray-700 pb-2">年度声优 & 歌手</h2>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <section class="editor-section">
+                <h2 class="section-heading">年度声优 &amp; 歌手</h2>
+                <div class="pick-grid pick-grid-three">
                     <div id="staff-seiyuu-female" class="manual-container"></div>
                     <div id="staff-seiyuu-male" class="manual-container"></div>
                     <div id="music-artist" class="manual-container"></div>
                 </div>
             </section>
 
-            <section class="bg-gray-800 p-6 rounded-lg shadow-lg border border-gray-700">
-                <h2 class="text-2xl font-semibold mb-4 border-b border-gray-700 pb-2">年度音乐</h2>
-
-                <div class="mb-4">
-                    <div class="grid grid-cols-3 gap-4">
-                        <div id="music-op-1" class="manual-container"></div>
-                        <div id="music-op-2" class="manual-container"></div>
-                        <div id="music-op-3" class="manual-container"></div>
-                    </div>
+            <section class="editor-section music-section">
+                <h2 class="section-heading">年度音乐</h2>
+                <div class="pick-grid pick-grid-three">
+                    <div id="music-op-1" class="manual-container"></div>
+                    <div id="music-op-2" class="manual-container"></div>
+                    <div id="music-op-3" class="manual-container"></div>
                 </div>
-
-                <div class="mb-4">
-                    <div class="grid grid-cols-3 gap-4">
-                        <div id="music-ed-1" class="manual-container"></div>
-                        <div id="music-ed-2" class="manual-container"></div>
-                        <div id="music-ed-3" class="manual-container"></div>
-                    </div>
+                <div class="pick-grid pick-grid-three">
+                    <div id="music-ed-1" class="manual-container"></div>
+                    <div id="music-ed-2" class="manual-container"></div>
+                    <div id="music-ed-3" class="manual-container"></div>
                 </div>
-
-                <div class="mb-4">
-                    <div class="grid grid-cols-3 gap-4">
-                        <div id="music-in-1" class="manual-container"></div>
-                        <div id="music-in-2" class="manual-container"></div>
-                        <div id="music-in-3" class="manual-container"></div>
-                    </div>
+                <div class="pick-grid pick-grid-three">
+                    <div id="music-in-1" class="manual-container"></div>
+                    <div id="music-in-2" class="manual-container"></div>
+                    <div id="music-in-3" class="manual-container"></div>
                 </div>
             </section>
 
-            <section class="bg-gray-800 p-6 rounded-lg shadow-lg border border-gray-700">
-                <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
-                    <h2 class="text-2xl font-semibold">年度单集</h2>
-                    <button id="add-episode-btn"
-                        class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md transition text-sm">+
-                        添加单集</button>
+            <section class="editor-section">
+                <div class="section-heading">
+                    <h2>年度单集</h2>
+                    <button id="add-episode-btn" type="button" class="button">+ 添加单集</button>
                 </div>
-                <div id="episodes-container" class="space-y-4"></div>
+                <div id="episodes-container"></div>
             </section>
-
-            <div
-                class="fixed bottom-0 left-0 right-0 p-4 bg-gray-900 border-t border-gray-800 flex justify-center z-40 shadow-xl">
-                <button id="generate-summary"
-                    class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-12 rounded-full text-lg shadow-lg transition-transform transform hover:scale-105 flex items-center">
-                    <span class="mr-2">✨</span> 生成年度小结图片
-                </button>
-            </div>
         </main>
+
+        <footer class="action-bar">
+            <div class="page-width">
+                <small lang="en">Designed by Konico</small>
+                <button id="generate-summary" type="button" class="button button-primary">生成年度小结图片</button>
+            </div>
+        </footer>
     </div>
 
-    <div id="smart-modal" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title" data-html2canvas-ignore
-        class="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50 hidden backdrop-blur-sm">
-        <div
-            class="bg-gray-800 rounded-xl shadow-2xl w-full max-w-lg max-h-full overflow-y-auto border border-gray-700 transform transition-all scale-100">
-            <div class="p-5 border-b border-gray-700 flex justify-between items-center bg-gray-800 rounded-t-xl">
-                <h3 id="entry-modal-title" class="text-xl font-bold text-white">添加条目内容</h3>
-                <button type="button" aria-label="关闭条目编辑"
-                    class="close-modal-btn text-gray-400 hover:text-white text-2xl leading-none transition">&times;</button>
+    <div id="smart-modal" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title"
+        class="modal hidden" data-html2canvas-ignore>
+        <div class="dialog">
+            <div class="dialog-header">
+                <h3 id="entry-modal-title">添加条目内容</h3>
+                <button type="button" aria-label="关闭条目编辑" class="close-modal-btn close-button">&times;</button>
             </div>
-            <div class="p-6">
-                <div class="flex flex-wrap gap-x-2 border-b border-gray-700 mb-4">
-                    <button type="button" id="collection-tab" class="tab-btn hidden px-3 py-2 text-gray-400 hover:text-gray-200"
-                        data-tab="collection">我的收藏</button>
-                    <button type="button" class="tab-btn px-3 py-2 text-indigo-400 border-b-2 border-indigo-500 font-medium"
-                        data-tab="search">按名称搜索</button>
-                    <button type="button" class="tab-btn px-3 py-2 text-gray-400 hover:text-gray-200"
-                        data-tab="lookup">链接或 ID</button>
-                    <button type="button" class="tab-btn px-3 py-2 text-gray-400 hover:text-gray-200" data-tab="manual">手动输入</button>
+            <div class="dialog-body">
+                <div class="entry-tabs">
+                    <button type="button" id="collection-tab" class="tab-btn hidden" data-tab="collection"
+                        aria-pressed="false">我的收藏</button>
+                    <button type="button" class="tab-btn" data-tab="search" aria-pressed="true">按名称搜索</button>
+                    <button type="button" class="tab-btn" data-tab="lookup" aria-pressed="false">链接或 ID</button>
+                    <button type="button" class="tab-btn" data-tab="manual" aria-pressed="false">手动输入</button>
                 </div>
                 <div id="tab-search" class="tab-content">
-                    <form id="entry-search-form" class="flex gap-2">
+                    <form id="entry-search-form" class="field-row">
                         <label for="entry-search-input" class="sr-only">搜索名称</label>
                         <input type="search" id="entry-search-input" required maxlength="100" autocomplete="off"
-                            aria-describedby="entry-search-status"
-                            class="min-w-0 flex-1 rounded-md border border-gray-600 bg-gray-700 p-2.5 text-white focus:ring-2 focus:ring-indigo-500"
-                            placeholder="输入名称">
-                        <button type="submit"
-                            class="shrink-0 rounded-md bg-indigo-600 px-4 font-medium text-white hover:bg-indigo-700 disabled:opacity-60">搜索</button>
+                            aria-describedby="entry-search-status" class="field" placeholder="输入名称">
+                        <button type="submit" class="button button-primary">搜索</button>
                     </form>
-                    <p id="entry-search-status" class="mt-2 text-sm text-gray-400 empty:mt-0" role="status"></p>
-                    <ul id="entry-search-results" class="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1"></ul>
+                    <p id="entry-search-status" class="note" role="status"></p>
+                    <ul id="entry-search-results" class="entry-results"></ul>
                 </div>
                 <div id="tab-lookup" class="tab-content hidden">
-                    <form id="entry-lookup-form" class="flex gap-2">
+                    <form id="entry-lookup-form" class="field-row">
                         <label for="entry-lookup-input" class="sr-only">Bangumi 链接或数字 ID</label>
                         <input type="text" id="entry-lookup-input" required autocomplete="off" autocapitalize="off" spellcheck="false"
-                            aria-describedby="entry-lookup-status"
-                            class="min-w-0 flex-1 rounded-md border border-gray-600 bg-gray-700 p-2.5 text-white focus:ring-2 focus:ring-indigo-500"
-                            placeholder="粘贴 Bangumi 链接或输入数字 ID">
-                        <button type="submit"
-                            class="shrink-0 rounded-md bg-indigo-600 px-4 font-medium text-white hover:bg-indigo-700 disabled:opacity-60">获取</button>
+                            aria-describedby="entry-lookup-status" class="field" placeholder="粘贴 Bangumi 链接或输入数字 ID">
+                        <button type="submit" class="button button-primary">获取</button>
                     </form>
-                    <p id="entry-lookup-status" class="mt-2 text-sm text-gray-400 empty:mt-0" role="status"></p>
-                    <ul id="entry-lookup-results" class="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1"></ul>
+                    <p id="entry-lookup-status" class="note" role="status"></p>
+                    <ul id="entry-lookup-results" class="entry-results"></ul>
                 </div>
                 <div id="tab-collection" class="tab-content hidden">
-                    <p id="collection-note" class="text-sm text-gray-400" role="status"></p>
-                    <ul id="collection-list" class="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1"></ul>
+                    <p id="collection-note" class="note" role="status"></p>
+                    <ul id="collection-list" class="entry-results"></ul>
                 </div>
-                <form id="tab-manual" class="tab-content space-y-4 hidden">
-                    <label class="sr-only" for="manual-name">名称</label>
-                    <input type="text" id="manual-name" pattern=".*\S.*" required
-                        class="w-full bg-gray-700 border border-gray-600 rounded-md p-2.5 text-white" placeholder="名称">
-                    <label class="sr-only" for="manual-image-url">粘贴图片或输入图片链接（可选）</label>
-                    <input type="text" id="manual-image-url"
-                        class="w-full bg-gray-700 border border-gray-600 rounded-md p-2.5 text-white"
-                        placeholder="粘贴图片或输入图片链接（可选）">
-                    <div class="flex flex-wrap items-center gap-3">
-                        <input type="file" id="manual-artwork-file" accept="image/*" class="peer sr-only">
-                        <label for="manual-artwork-file"
-                            class="cursor-pointer rounded-md border border-gray-600 px-3 py-1.5 text-sm text-gray-200 hover:bg-gray-700 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400">选择图片文件</label>
-                        <button type="button" id="remove-manual-artwork" class="hidden text-sm text-red-300 hover:underline">移除图片</button>
+                <form id="tab-manual" class="tab-content manual-form hidden">
+                    <div>
+                        <label class="field-label" for="manual-name">名称</label>
+                        <input type="text" id="manual-name" pattern=".*\S.*" required class="field">
                     </div>
-                    <img id="manual-artwork-preview" alt="本地图片预览" class="hidden max-h-40 max-w-full rounded-md object-contain">
-                    <p id="manual-artwork-status" class="text-sm text-gray-300 empty:hidden" role="status"></p>
-                    <div class="pt-2 text-right"><button id="manual-confirm-btn" type="submit"
-                            class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-md transition">确认添加</button>
+                    <div>
+                        <label class="field-label" for="manual-image-url">图片（可选）</label>
+                        <input type="text" id="manual-image-url" class="field" placeholder="粘贴图片或输入图片链接">
+                    </div>
+                    <div class="artwork-actions">
+                        <input type="file" id="manual-artwork-file" accept="image/*" class="sr-only">
+                        <label for="manual-artwork-file" class="button">选择图片文件</label>
+                        <button type="button" id="remove-manual-artwork" class="text-button error hidden">移除图片</button>
+                    </div>
+                    <img id="manual-artwork-preview" alt="本地图片预览" class="hidden">
+                    <p id="manual-artwork-status" class="note" role="status"></p>
+                    <div class="manual-submit">
+                        <button id="manual-confirm-btn" type="submit" class="button button-primary">确认添加</button>
                     </div>
                 </form>
                 <template id="entry-choice-row">
-                    <li class="flex items-center gap-3 rounded-md border border-gray-700 p-2">
-                        <div class="flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden rounded bg-gray-700">
-                            <img alt="" loading="lazy" class="h-full w-full object-cover">
+                    <li class="entry-result">
+                        <div class="result-cover">
+                            <img alt="" loading="lazy">
                         </div>
-                        <div class="min-w-0 flex-1">
-                            <p data-title class="title-text text-sm font-medium text-white"></p>
-                            <p data-details class="mt-1 text-xs text-gray-400"></p>
+                        <div class="result-description">
+                            <p data-title class="title-text"></p>
+                            <p data-details class="note"></p>
                         </div>
-                        <button type="button" class="shrink-0 rounded-md bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700">使用</button>
+                        <button type="button" class="button">使用</button>
                     </li>
                 </template>
             </div>
         </div>
     </div>
 
-    <div id="summary-modal" role="dialog" aria-modal="true" aria-label="年度小结预览" data-html2canvas-ignore
-        class="fixed inset-0 bg-black/95 flex items-center justify-center p-4 z-50 hidden backdrop-blur-sm">
-        <div class="relative w-full max-w-4xl h-full flex flex-col items-center justify-center">
-            <button id="close-result-modal" type="button" aria-label="关闭小结预览"
-                class="absolute top-4 right-4 bg-gray-700 text-white w-10 h-10 rounded-full flex items-center justify-center text-2xl hover:bg-gray-600 z-[60] shadow-lg cursor-pointer">&times;</button>
-            <div id="generation-loader" class="flex flex-col items-center justify-center text-white">
-                <div class="loader mb-4" style="width: 50px; height: 50px; border-width: 5px;"></div>
-                <p class="text-xl font-medium">正在生成高清图片...</p>
+    <div id="summary-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title"
+        class="modal hidden" data-html2canvas-ignore>
+        <div class="preview-dialog">
+            <header class="preview-header">
+                <h3 id="preview-title">年度小结预览</h3>
+                <button id="close-result-modal" type="button" aria-label="关闭小结预览" class="close-button">&times;</button>
+            </header>
+            <div id="generation-loader" role="status">
+                <span class="loader" aria-hidden="true"></span>
+                <p>正在生成高清图片…</p>
             </div>
-            <div id="result-container" class="hidden w-full h-full flex flex-col items-center overflow-hidden">
-                <div class="mb-4 shrink-0 text-center text-white">
-                    <h3 class="text-xl font-bold">年度小结预览</h3>
-                    <a id="download-summary"
-                        class="mt-2 inline-flex rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-300">下载 PNG</a>
-                    <p id="poster-cover-status" class="mt-2 text-xs text-gray-300 empty:mt-0" role="status"></p>
+            <div id="result-container" class="hidden">
+                <div class="preview-actions">
+                    <a id="download-summary" class="button button-primary">下载 PNG</a>
+                    <p id="poster-cover-status" class="note" role="status"></p>
                 </div>
-                <div class="w-full flex-1 overflow-auto custom-scrollbar flex justify-center bg-gray-900/50 rounded-lg border border-gray-800 p-4"
-                    id="image-wrapper"></div>
+                <div id="image-wrapper" tabindex="0" role="region" aria-label="小结图片"></div>
             </div>
         </div>
     </div>
 
-    <div id="render-stage" class="absolute top-0 left-[-9999px] z-[-1] w-[900px] bg-gray-900 text-white"></div>
+    <div id="render-stage" aria-hidden="true"></div>
 
     <script src="src/bangumi.js"></script>
     <script src="src/drafts.js"></script>
@@ -372,21 +291,21 @@
                 const subject = subjectType ? ` data-subject-type="${subjectType}"` : '';
                 const trigger = `data-target-id="${id}" data-api-type="${type}"${subject}`;
                 return `
-                    <button type="button" id="pick-cover-${id}" class="manual-trigger group relative flex w-full ${episode ? 'h-24' : 'h-40'} items-center justify-center overflow-hidden rounded-md border border-gray-700 focus-visible:ring-2 focus-visible:ring-indigo-400"
+                    <button type="button" id="pick-cover-${id}" class="manual-trigger pick-cover"
                         ${trigger} data-label="${label}" aria-label="添加 ${label}">
-                        <span id="img-container-${id}" class="hidden h-full w-full items-center justify-center flex">
-                            <img id="img-${id}" alt="" class="max-h-full max-w-full" style="width:auto;height:auto;">
+                        <span id="img-container-${id}" class="pick-artwork hidden">
+                            <img id="img-${id}" alt="">
                         </span>
-                        <span id="placeholder-${id}" class="absolute inset-0 flex flex-col items-center justify-center bg-gray-800/30 text-gray-400 group-hover:text-indigo-400">
-                            <span id="pick-add-icon-${id}" class="text-2xl leading-none" aria-hidden="true">+</span>
-                            <span id="pick-placeholder-text-${id}" class="text-xs">点击添加</span>
+                        <span id="placeholder-${id}" class="pick-placeholder">
+                            <span id="pick-add-icon-${id}" class="pick-add-icon" aria-hidden="true">+</span>
+                            <span id="pick-placeholder-text-${id}">添加</span>
                         </span>
                     </button>
-                    <div id="pick-details-${id}" class="hidden mt-2">
-                        <p id="pick-title-${id}" class="title-text text-sm font-medium text-gray-200"></p>
-                        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                            <button type="button" class="manual-trigger py-1 text-indigo-300 hover:underline" ${trigger} aria-label="编辑 ${label}">编辑</button>
-                            ${episode ? '' : `<button type="button" class="py-1 text-red-300 hover:underline" data-remove-pick="${id}" aria-label="移除 ${label}">移除</button>`}
+                    <div id="pick-details-${id}" class="pick-details hidden">
+                        <p id="pick-title-${id}" class="title-text"></p>
+                        <div class="pick-actions">
+                            <button type="button" class="manual-trigger text-button" ${trigger} aria-label="编辑 ${label}">编辑</button>
+                            ${episode ? '' : `<button type="button" class="text-button error" data-remove-pick="${id}" aria-label="移除 ${label}">移除</button>`}
                         </div>
                     </div>
                     <input type="hidden" id="data-name-${id}" class="save-target">
@@ -400,7 +319,7 @@
                 if (!config) return;
                 const showLabel = !container.dataset.labelHidden;
                 container.innerHTML = `
-                    ${showLabel ? `<span class="block text-sm font-medium text-gray-400 mb-1">${config.label}</span>` : ''}
+                    ${showLabel ? `<span class="field-label">${config.label}</span>` : ''}
                     ${pickEditorHTML(id, config)}`;
             });
 
@@ -429,7 +348,6 @@
             const renderStage = document.getElementById('render-stage');
             const syncStatus = document.getElementById('sync-status');
             const countError = document.getElementById('count-error');
-            const defaultAvatar = inputs.avatar.src;
             const currentYear = String(new Date().getFullYear());
             const draftFields = document.querySelectorAll('.save-target');
             const draftSelect = document.getElementById('recap-draft');
@@ -508,7 +426,7 @@
 
                 updatePickArtwork(id, reference);
                 document.getElementById(`pick-add-icon-${id}`).classList.toggle('hidden', filled);
-                document.getElementById(`pick-placeholder-text-${id}`).textContent = filled ? '无封面' : '点击添加';
+                document.getElementById(`pick-placeholder-text-${id}`).textContent = filled ? '无封面' : '添加';
                 document.getElementById(`pick-title-${id}`).textContent = name || '未命名条目';
                 document.getElementById(`pick-details-${id}`).classList.toggle('hidden', !filled);
                 cover.setAttribute('aria-label', filled ? `打开 ${cover.dataset.label} 编辑器` : `添加 ${cover.dataset.label}`);
@@ -580,12 +498,18 @@
                 }
             }
 
+            function renderAvatar(avatar) {
+                inputs.avatar.hidden = !avatar;
+                if (avatar) inputs.avatar.src = avatar;
+                else inputs.avatar.removeAttribute('src');
+            }
+
             function restoreDraft(state) {
                 draftFields.forEach(el => {
                     el.value = state.inputs[el.id] ?? (el === inputs.year ? currentYear : '');
                 });
                 Object.keys(itemConfig).forEach(renderPick);
-                inputs.avatar.src = inputs.avatarHidden.value || defaultAvatar;
+                renderAvatar(inputs.avatarHidden.value);
                 episodesContainer.querySelectorAll('img').forEach(releasePickArtwork);
                 episodesContainer.replaceChildren();
                 state.episodes.forEach(episode => addEpisode(episode));
@@ -688,7 +612,7 @@
                     for (const [id, value] of Object.entries(syncedValues)) {
                         document.getElementById(id).value = value;
                     }
-                    inputs.avatar.src = recap.avatar || defaultAvatar;
+                    renderAvatar(recap.avatar);
                     refreshCounts();
                     syncStatus.textContent = recap.shortlist.length
                         ? '同步完成！添加动画时可从「我的收藏」中选择。'
@@ -838,7 +762,7 @@
                         useCORS: true,
                         imageTimeout: POSTER_ARTWORK_TIMEOUT_MS,
                         scale: 3,
-                        backgroundColor: '#111827',
+                        backgroundColor: null,
                         width: 900,
                         windowWidth: 900
                     });
@@ -849,7 +773,6 @@
                     const img = new Image();
                     img.src = posterURL;
                     img.alt = 'Bangumi 年度小结预览';
-                    img.className = "w-auto max-w-full h-auto rounded-lg shadow-2xl border border-gray-700";
                     imageWrapper.appendChild(img);
                     downloadSummary.href = posterURL;
                     downloadSummary.download = filename;
@@ -874,17 +797,17 @@
                 const uniqueId = episodeCounter;
                 const animeId = `ep-anime-${uniqueId}`;
                 const entry = document.createElement('div');
-                entry.className = 'episode-entry flex items-end space-x-4 p-3 bg-gray-700/50 rounded-lg border border-gray-600 mb-4';
+                entry.className = 'episode-entry';
                 entry.id = `episode-${uniqueId}`;
                 entry.innerHTML = `
-                    <div class="w-1/3 manual-container">
-                        <span class="block text-xs font-medium text-gray-400 mb-1">动画</span>
+                    <div class="manual-container">
+                        <span class="field-label">动画</span>
                         ${pickEditorHTML(animeId, { label: '单集动画', type: 'subject', subjectType: 2, episode: true })}
                     </div>
-                    <div class="flex-1">
-                        <label for="ep-number-${uniqueId}" class="block text-xs font-medium text-gray-400 mb-1">集数</label>
-                        <input type="number" id="ep-number-${uniqueId}" class="save-target w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-sm" placeholder="Ep.">
-                        <button type="button" class="text-red-300 text-xs mt-2 hover:underline" data-remove-episode>删除单集</button>
+                    <div>
+                        <label for="ep-number-${uniqueId}" class="field-label">集数</label>
+                        <input type="number" id="ep-number-${uniqueId}" class="save-target field" placeholder="Ep.">
+                        <button type="button" class="text-button error" data-remove-episode>删除单集</button>
                     </div>`;
                 episodesContainer.appendChild(entry);
                 setPick(animeId, data.name ?? '', data.img ?? '');
@@ -981,10 +904,6 @@
             function selectEntryTab(tab) {
                 document.querySelectorAll('.tab-btn').forEach(button => {
                     const selected = button.dataset.tab === tab;
-                    button.classList.toggle('text-indigo-400', selected);
-                    button.classList.toggle('border-b-2', selected);
-                    button.classList.toggle('border-indigo-500', selected);
-                    button.classList.toggle('text-gray-400', !selected);
                     button.setAttribute('aria-pressed', String(selected));
                 });
                 document.querySelectorAll('.tab-content').forEach(panel => panel.classList.toggle('hidden', panel.id !== `tab-${tab}`));

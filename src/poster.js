@@ -1,5 +1,5 @@
 const POSTER_ARTWORK_TIMEOUT_MS = 5000;
-const POSTER_ARTWORK_PLACEHOLDER = '<span class="h-full w-full rounded-md bg-gray-700/40" aria-hidden="true"></span>';
+const POSTER_ARTWORK_PLACEHOLDER = '<span class="poster-placeholder" aria-hidden="true"></span>';
 
 function waitForPosterArtwork(img, url, signal) {
     if (signal.aborted) return Promise.resolve(false);
@@ -101,52 +101,34 @@ function getTemplateHTML(data) {
         const source = isLocalArtwork(url) || url.startsWith('data:') || url.startsWith('blob:') || url.includes('placehold')
             ? url
             : `https://images.weserv.nl/?url=${encodeURIComponent(url)}&output=webp&w=400`;
-        return `<img data-poster-src="${escapeHTML(source)}" alt="" class="max-w-full max-h-full" style="width: auto; height: auto;">`;
+        return `<img data-poster-src="${escapeHTML(source)}" alt="">`;
     };
 
     const cardLabel = label => label
-        ? `<div class="mb-1 text-xs font-bold text-gray-400 uppercase tracking-wider">${escapeHTML(label)}</div>`
+        ? `<p class="poster-label">${escapeHTML(label)}</p>`
         : '';
 
     const itemCard = (item, label) => `
-        <div class="flex flex-col h-full">
+        <div class="poster-card">
             ${cardLabel(label)}
-            <div class="flex flex-col items-center bg-gray-800 rounded-lg p-3 border border-gray-700 flex-1">
-                <div class="w-full h-52 rounded-md overflow-hidden flex items-center justify-center mb-2">
-                    ${artwork(item.img)}
-                </div>
-                ${item.name?.trim() ? `<div class="min-h-[2.5rem] flex items-center justify-center w-full">
-                    <p class="text-sm font-bold text-center leading-tight text-gray-200 title-text w-full">${escapeHTML(item.name)}</p>
-                </div>` : ''}
-            </div>
+            ${item.img?.trim() ? `<div class="poster-artwork">${artwork(item.img)}</div>` : ''}
+            ${item.name?.trim() ? `<p class="poster-card-title title-text">${escapeHTML(item.name)}</p>` : ''}
         </div>`;
 
     const characterPair = members => `
-        <div class="flex flex-col h-full">
+        <div class="poster-card">
             ${cardLabel('CP')}
-            <div class="bg-gray-800 rounded-lg p-3 border border-gray-700 flex flex-col items-center justify-between flex-1">
-                <div class="flex justify-center items-end h-52 w-full gap-1">
-                    ${members.map(member => `<div class="min-w-0 flex-1 h-full rounded overflow-hidden flex items-center justify-center">
-                        ${artwork(member.img)}
-                    </div>`).join('')}
-                </div>
-                <div class="min-h-[2.5rem] flex items-center justify-center w-full">
-                    <p class="text-sm font-bold text-center text-pink-400 w-full title-text">${escapeHTML(members.map(member => member.name).filter(name => name?.trim()).join(' x ') || 'CP')}</p>
-                </div>
-            </div>
+            ${members.some(member => member.img?.trim()) ? `<div class="poster-pair">
+                ${members.map(member => `<div class="poster-artwork">${artwork(member.img)}</div>`).join('')}
+            </div>` : ''}
+            <p class="poster-card-title title-text">${escapeHTML(members.map(member => member.name).filter(name => name?.trim()).join(' × ') || 'CP')}</p>
         </div>`;
 
     const episodeCard = episode => `
-        <div class="bg-gray-800 rounded-lg p-2 border border-gray-700 h-full flex flex-col">
-            <div class="w-full h-28 rounded mb-2 flex items-center justify-center overflow-hidden">
-                ${artwork(episode.img)}
-            </div>
-            <div class="text-center mt-auto">
-                ${episode.name?.trim() ? `<div class="min-h-[2rem] flex items-center justify-center w-full">
-                    <p class="text-xs font-bold text-gray-300 title-text w-full">${escapeHTML(episode.name)}</p>
-                </div>` : ''}
-                ${episode.number ? `<p class="text-xs text-indigo-400 font-mono mt-1">Ep.${escapeHTML(episode.number)}</p>` : ''}
-            </div>
+        <div class="poster-card poster-episode">
+            ${episode.img?.trim() ? `<div class="poster-artwork">${artwork(episode.img)}</div>` : ''}
+            ${episode.name?.trim() ? `<p class="poster-card-title title-text">${escapeHTML(episode.name)}</p>` : ''}
+            ${episode.number ? `<p class="poster-label">Ep. ${escapeHTML(episode.number)}</p>` : ''}
         </div>`;
 
     const pickCards = (ids, withLabel = true) => ids
@@ -154,18 +136,15 @@ function getTemplateHTML(data) {
         .filter(hasPick)
         .map(item => itemCard(item, withLabel ? item.label : ''));
 
-    const grid = (cards, maxColumns, gap = 'gap-4') => cards.length
-        ? `<div class="grid ${gap}" style="grid-template-columns: repeat(${Math.min(cards.length, maxColumns)}, minmax(0, 1fr));">
+    const grid = (cards, maxColumns) => cards.length
+        ? `<div class="poster-grid" style="grid-template-columns: repeat(${Math.min(cards.length, maxColumns)}, minmax(0, 1fr));">
             ${cards.join('')}
         </div>`
         : '';
 
-    const section = (title, accent, body) => body && `
-        <section class="mb-8">
-            <div class="flex items-center mb-4">
-                <div class="w-1.5 h-6 ${accent} mr-3 flex-shrink-0" style="margin-top: 5mm;"></div>
-                <h2 class="text-xl font-bold uppercase tracking-wider">${escapeHTML(title)}</h2>
-            </div>
+    const section = (title, body) => body && `
+        <section class="poster-section">
+            <h2>${escapeHTML(title)}</h2>
             ${body}
         </section>`;
 
@@ -177,40 +156,39 @@ function getTemplateHTML(data) {
     const music = ['OP', 'ED', 'IN'].map(label => {
         const ids = [1, 2, 3].map(position => `music-${label.toLowerCase()}-${position}`);
         const row = grid(pickCards(ids, false), 3);
-        return row && `<div>
-            <h3 class="text-sm font-medium text-gray-400 mb-2">${label}</h3>
-            ${row}
-        </div>`;
+        return row && `<div class="poster-music-row"><h3>${label}</h3>${row}</div>`;
     }).join('');
     const episodes = data.episodes.filter(hasPick).map(episodeCard);
+    const counts = [
+        ['追番', data.watching], ['补番', data.rewatched], ['看番', data.watched], ['累计', data.total]
+    ];
 
     return `
-        <div class="p-8 bg-gray-900 text-white font-sans w-[900px] mx-auto">
-            <div class="flex items-center justify-between border-b-2 border-gray-700 pb-6 mb-8">
-                <div class="flex items-center gap-5">
-                    <div class="w-24 h-24 rounded-full border-4 border-indigo-600 bg-gray-800 overflow-hidden flex items-center justify-center">
-                        ${artwork(data.avatar)}
-                    </div>
-                    <div>
-                        <h1 class="text-5xl font-black tracking-tighter text-indigo-500">${escapeHTML(data.year)}</h1>
-                        <div class="text-gray-400 font-medium tracking-widest uppercase text-sm mt-4">Animation Year In Review</div>
-                        <div class="text-xl font-bold text-white">@${escapeHTML(data.nickname)}</div>
-                    </div>
+        <article class="poster">
+            <header class="poster-masthead">
+                <div class="poster-edition">
+                    <p class="poster-brand" lang="en">Bangumi</p>
+                    <p class="poster-year">${escapeHTML(data.year)}</p>
+                    <h1>年度小结</h1>
                 </div>
-                <div class="flex gap-6 text-right">
-                    <div><div class="text-3xl font-bold text-white">${data.watching}</div><div class="text-xs text-gray-500 uppercase font-bold">追番</div></div>
-                    <div><div class="text-3xl font-bold text-white">${data.rewatched}</div><div class="text-xs text-gray-500 uppercase font-bold">补番</div></div>
-                    <div><div class="text-3xl font-bold text-white">${data.watched}</div><div class="text-xs text-gray-500 uppercase font-bold">年度</div></div>
-                    <div><div class="text-3xl font-bold text-indigo-400">${data.total}</div><div class="text-xs text-gray-500 uppercase font-bold">累计</div></div>
-                </div>
-            </div>
+                ${data.avatar?.trim() || data.nickname?.trim() ? `<div class="poster-profile">
+                    ${data.avatar?.trim() ? `<div class="poster-avatar">${artwork(data.avatar)}</div>` : ''}
+                    ${data.nickname?.trim() ? `<p class="title-text">@${escapeHTML(data.nickname)}</p>` : ''}
+                </div>` : ''}
+            </header>
 
-            ${section('年度动画', 'bg-indigo-500', grid(anime, 4))}
-            ${section('年度角色', 'bg-pink-500', grid(characters, 4))}
-            ${section('年度声优 & 歌手', 'bg-yellow-500', grid(people, 3, 'gap-6'))}
-            ${section('年度音乐', 'bg-green-500', music && `<div class="space-y-4">${music}</div>`)}
-            ${section('年度单集', 'bg-blue-500', grid(episodes, 5))}
+            <dl class="poster-counts">
+                ${counts.map(([label, value]) => `
+                    <div><dt>${label}</dt><dd>${escapeHTML(value)}</dd></div>
+                `).join('')}
+            </dl>
 
-            <div class="mt-8 pt-4 border-t border-gray-800 text-center text-gray-600 text-xs uppercase tracking-widest">Designed by Konico · Bangumi end-of-year summary tool</div>
-        </div>`;
+            ${section('年度动画', grid(anime, 4))}
+            ${section('年度角色', grid(characters, 4))}
+            ${section('年度声优 & 歌手', grid(people, 3))}
+            ${section('年度音乐', music)}
+            ${section('年度单集', grid(episodes, 5))}
+
+            <footer class="poster-footer" lang="en">Designed by Konico</footer>
+        </article>`;
 }
