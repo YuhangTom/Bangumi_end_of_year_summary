@@ -32,16 +32,29 @@ async function runArtworkTransaction(mode, operation) {
     const database = await openArtworkDatabase();
     return new Promise((resolve, reject) => {
         const transaction = database.transaction('images', mode);
-        const request = operation(transaction.objectStore('images'));
-        transaction.oncomplete = () => resolve(request.result);
+        let request;
+        transaction.oncomplete = () => resolve(request?.result);
         transaction.onabort = () => reject(transaction.error ?? new Error('本地图片存储未完成'));
+        try {
+            request = operation(transaction.objectStore('images'));
+        } catch (error) {
+            reject(error);
+            transaction.abort();
+        }
     });
 }
 
+async function storeLocalArtworkBatch(blobs) {
+    if (!blobs.length) return [];
+    const references = blobs.map(() => LOCAL_ARTWORK_PREFIX + crypto.getRandomValues(new Uint32Array(4)).join('-'));
+    await runArtworkTransaction('readwrite', store => {
+        blobs.forEach((blob, index) => store.add(blob, references[index]));
+    });
+    return references;
+}
+
 async function storeLocalArtwork(blob) {
-    const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
-    const reference = LOCAL_ARTWORK_PREFIX + id;
-    await runArtworkTransaction('readwrite', store => store.add(blob, reference));
+    const [reference] = await storeLocalArtworkBatch([blob]);
     return reference;
 }
 
@@ -62,6 +75,13 @@ async function readLocalArtwork(reference, signal) {
     }
 }
 
+async function discardLocalArtworkBatch(references) {
+    if (!references.length) return;
+    await runArtworkTransaction('readwrite', store => {
+        references.forEach(reference => store.delete(reference));
+    });
+}
+
 function discardLocalArtwork(reference) {
-    return runArtworkTransaction('readwrite', store => store.delete(reference));
+    return discardLocalArtworkBatch([reference]);
 }

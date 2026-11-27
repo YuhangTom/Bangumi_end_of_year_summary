@@ -19,11 +19,17 @@
                         <label for="recap-draft" class="sr-only">草稿</label>
                         <select id="recap-draft" aria-describedby="draft-note"></select>
                         <button id="new-draft-btn" type="button" class="button">新建草稿</button>
+                        <div class="draft-backup-actions">
+                            <button id="export-draft-btn" type="button" class="text-button">导出草稿</button>
+                            <button id="import-draft-btn" type="button" class="text-button">导入草稿</button>
+                            <input id="import-draft-file" type="file" accept="application/json,.json" hidden>
+                        </div>
                     </div>
                 </div>
                 <h1>年度小结</h1>
                 <p id="draft-note" class="note">草稿自动保存在此浏览器。</p>
                 <p id="draft-status" class="note" role="status"></p>
+                <p id="draft-backup-status" class="note" role="status"></p>
             </div>
         </header>
 
@@ -273,6 +279,7 @@
     <script src="src/bangumi.js"></script>
     <script src="src/drafts.js"></script>
     <script src="src/artwork.js"></script>
+    <script src="src/backups.js"></script>
     <script src="src/poster.js"></script>
     <script>
         // --- GLOBAL SCOPE VARIABLES ---
@@ -379,6 +386,10 @@
             const draftFields = document.querySelectorAll('.save-target');
             const draftSelect = document.getElementById('recap-draft');
             const draftStatus = document.getElementById('draft-status');
+            const exportDraftButton = document.getElementById('export-draft-btn');
+            const importDraftButton = document.getElementById('import-draft-btn');
+            const importDraftFile = document.getElementById('import-draft-file');
+            const backupStatus = document.getElementById('draft-backup-status');
             const collectionTab = document.getElementById('collection-tab');
             const collectionNote = document.getElementById('collection-note');
             const collectionList = document.getElementById('collection-list');
@@ -493,7 +504,7 @@
                 draftSelect.value = activeDraftId;
             }
 
-            function saveState(
+            function snapshotDraft(
                 inputOverrides = {},
                 collectionShortlist = drafts.get(activeDraftId)?.collectionShortlist ?? null,
                 nextSyncContext = syncContext
@@ -501,6 +512,11 @@
                 const state = { inputs: {}, episodes: readEpisodes(), collectionShortlist, syncContext: nextSyncContext };
                 draftFields.forEach(el => state.inputs[el.id] = el.value);
                 Object.assign(state.inputs, inputOverrides);
+                return state;
+            }
+
+            function saveState(inputOverrides, collectionShortlist, nextSyncContext) {
+                const state = snapshotDraft(inputOverrides, collectionShortlist, nextSyncContext);
                 writeRecapDraft(localStorage, activeDraftId, state);
                 const previousInputs = drafts.get(activeDraftId)?.inputs;
                 drafts.set(activeDraftId, state);
@@ -569,21 +585,26 @@
                 renderDraftOptions();
             }
 
+            function openDraft(id, state, message) {
+                activeDraftId = id;
+                drafts.set(id, state);
+                closeEntryModal();
+                closePosterPreview();
+                restoreDraft(state);
+                renderDraftOptions();
+                draftStatus.textContent = message;
+                syncStatus.textContent = '';
+                backupStatus.textContent = '';
+            }
+
             function switchDraft(id, create = false) {
                 try {
                     if (hasUnsavedDraft) saveState();
                     const state = create ? blankDraft() : readRecapDraft(localStorage, id);
                     if (!state) throw new Error('草稿无法读取');
-                    if (create) writeRecapDraft(localStorage, id, state);
-                    localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, id);
-                    activeDraftId = id;
-                    drafts.set(id, state);
-                    closeEntryModal();
-                    closePosterPreview();
-                    restoreDraft(state);
-                    renderDraftOptions();
-                    draftStatus.textContent = create ? '已新建草稿' : '已打开草稿';
-                    syncStatus.textContent = '';
+                    if (create) addRecapDraft(localStorage, id, state);
+                    else localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, id);
+                    openDraft(id, state, create ? '已新建草稿' : '已打开草稿');
                 } catch {
                     draftSelect.value = activeDraftId;
                     draftStatus.textContent = '无法切换草稿，请检查浏览器存储';
@@ -592,6 +613,62 @@
 
             draftSelect.addEventListener('change', () => switchDraft(draftSelect.value));
             document.getElementById('new-draft-btn').addEventListener('click', () => switchDraft(createRecapDraftId(), true));
+
+            function setBackupBusy(busy) {
+                exportDraftButton.disabled = busy;
+                importDraftButton.disabled = busy;
+            }
+
+            exportDraftButton.addEventListener('click', async () => {
+                const draft = snapshotDraft();
+                setBackupBusy(true);
+                backupStatus.textContent = '正在生成草稿备份…';
+                try {
+                    const backup = await createRecapBackup(draft);
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(backup);
+                    link.download = getPosterFilename(draft.inputs.year || currentYear, draft.inputs['bangumi-username'])
+                        .replace(/\.png$/, '.draft.json');
+                    document.body.append(link);
+                    link.click();
+                    link.remove();
+                    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                    backupStatus.textContent = '已生成草稿备份。';
+                } catch (error) {
+                    backupStatus.textContent = error.message;
+                } finally {
+                    setBackupBusy(false);
+                }
+            });
+
+            importDraftButton.addEventListener('click', () => importDraftFile.click());
+            importDraftFile.addEventListener('change', async () => {
+                const file = importDraftFile.files[0];
+                importDraftFile.value = '';
+                if (!file) return;
+
+                setBackupBusy(true);
+                backupStatus.textContent = '正在导入草稿…';
+                try {
+                    const { draft, artwork } = await readRecapBackup(file);
+                    const id = createRecapDraftId();
+                    let references = [];
+                    try {
+                        references = await restoreBackupArtwork(draft, artwork);
+                        if (hasUnsavedDraft) saveState();
+                        addRecapDraft(localStorage, id, draft);
+                    } catch {
+                        await discardLocalArtworkBatch(references).catch(() => {});
+                        throw new Error('无法保存导入的草稿，请检查浏览器存储后重试。');
+                    }
+                    openDraft(id, draft, '已导入为新草稿');
+                } catch (error) {
+                    backupStatus.textContent = error.message;
+                } finally {
+                    setBackupBusy(false);
+                }
+            });
+
             document.body.addEventListener('input', (e) => {
                 const field = e.target;
                 if (!field.matches('.save-target')) return;

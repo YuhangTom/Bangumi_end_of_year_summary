@@ -33,30 +33,32 @@ function readRecapSyncContext(state, shortlist) {
     };
 }
 
+function normalizeRecapDraft(state) {
+    if (!state?.inputs || typeof state.inputs !== 'object' || Array.isArray(state.inputs)) return null;
+    const shortlist = state.collectionShortlist;
+    const collectionShortlist = typeof shortlist?.username === 'string' && typeof shortlist.year === 'string' &&
+        Array.isArray(shortlist.entries) ? {
+            username: shortlist.username,
+            year: shortlist.year,
+            entries: shortlist.entries.filter(entry =>
+                typeof entry?.name === 'string' && entry.name.trim() && typeof entry.img === 'string' &&
+                Number.isInteger(entry.rate) && entry.rate >= 0 && entry.rate <= 10)
+        } : null;
+    return {
+        inputs: state.inputs,
+        episodes: Array.isArray(state.episodes) ? state.episodes.filter(episode => episode && typeof episode === 'object') : [],
+        collectionShortlist,
+        syncContext: readRecapSyncContext(state, collectionShortlist)
+    };
+}
+
 function parseRecapDraft(raw) {
     try {
-        const state = JSON.parse(raw);
-        if (state?.inputs && typeof state.inputs === 'object' && !Array.isArray(state.inputs)) {
-            const shortlist = state.collectionShortlist;
-            const collectionShortlist = typeof shortlist?.username === 'string' && typeof shortlist.year === 'string' &&
-                Array.isArray(shortlist.entries) ? {
-                    username: shortlist.username,
-                    year: shortlist.year,
-                    entries: shortlist.entries.filter(entry =>
-                        typeof entry?.name === 'string' && entry.name.trim() && typeof entry.img === 'string' &&
-                        Number.isInteger(entry.rate) && entry.rate >= 0 && entry.rate <= 10)
-                } : null;
-            return {
-                inputs: state.inputs,
-                episodes: Array.isArray(state.episodes) ? state.episodes.filter(episode => episode && typeof episode === 'object') : [],
-                collectionShortlist,
-                syncContext: readRecapSyncContext(state, collectionShortlist)
-            };
-        }
+        return normalizeRecapDraft(JSON.parse(raw));
     } catch {
         // An unreadable draft should not prevent other drafts from opening.
+        return null;
     }
-    return null;
 }
 
 function readRecapDrafts(storage) {
@@ -86,4 +88,14 @@ function readRecapDraft(storage, id) {
 
 function writeRecapDraft(storage, id, state) {
     storage.setItem(RECAP_DRAFT_PREFIX + id, JSON.stringify(state));
+}
+
+function addRecapDraft(storage, id, state) {
+    writeRecapDraft(storage, id, state);
+    try {
+        storage.setItem(ACTIVE_RECAP_DRAFT_KEY, id);
+    } catch (error) {
+        storage.removeItem(RECAP_DRAFT_PREFIX + id);
+        throw error;
+    }
 }

@@ -59,7 +59,7 @@ button:disabled { cursor: wait; opacity: .65; }
     background: var(--paper);
 }
 
-.header-top, .draft-controls, .field-row, .section-heading, .profile,
+.header-top, .draft-controls, .draft-backup-actions, .field-row, .section-heading, .profile,
 .action-bar .page-width, .dialog-header, .preview-header, .artwork-actions {
     display: flex;
     align-items: center;
@@ -81,6 +81,8 @@ button:disabled { cursor: wait; opacity: .65; }
     min-width: 0;
     font-size: .875rem;
 }
+
+.draft-backup-actions { flex-shrink: 0; }
 
 .site-header h1 {
     margin-top: 20px;
@@ -581,7 +583,10 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
 
     .header-top, .section-heading { flex-wrap: wrap; }
 
-    .draft-controls { gap: 8px; }
+    .draft-controls {
+        flex-wrap: wrap;
+        gap: 4px 8px;
+    }
 
     .draft-controls select {
         flex: 1;
@@ -589,6 +594,11 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
     }
 
     .header-top .draft-controls { flex: 1 0 100%; }
+
+    .draft-backup-actions {
+        flex-basis: 100%;
+        justify-content: flex-end;
+    }
 
     .editor-section { padding: 22px 0; }
 
