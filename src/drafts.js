@@ -2,6 +2,7 @@ const RECAP_DRAFT_PREFIX = 'bgm_summary_draft_v10:';
 const ACTIVE_RECAP_DRAFT_KEY = 'bgm_summary_active_draft_v10';
 const LEGACY_RECAP_DRAFT_KEY = 'bgm_summary_state_v9';
 const LEGACY_RECAP_DRAFT_ID = 'legacy';
+const DELETED_RECAP_DRAFT = 'null';
 const RECAP_COUNT_FIELD_IDS = ['watching-count', 'watched-count', 'total-watched'];
 
 function createRecapDraftId() {
@@ -36,6 +37,7 @@ function readRecapSyncContext(state, shortlist) {
 function normalizeRecapDraft(state) {
     if (!state?.inputs || typeof state.inputs !== 'object' || Array.isArray(state.inputs)) return null;
     const shortlist = state.collectionShortlist;
+    const name = typeof state.name === 'string' ? state.name.trim() : '';
     const collectionShortlist = typeof shortlist?.username === 'string' && typeof shortlist.year === 'string' &&
         Array.isArray(shortlist.entries) ? {
             username: shortlist.username,
@@ -45,6 +47,7 @@ function normalizeRecapDraft(state) {
                 Number.isInteger(entry.rate) && entry.rate >= 0 && entry.rate <= 10)
         } : null;
     return {
+        ...(name ? { name } : {}),
         inputs: state.inputs,
         episodes: Array.isArray(state.episodes) ? state.episodes.filter(episode => episode && typeof episode === 'object') : [],
         collectionShortlist,
@@ -71,7 +74,8 @@ function readRecapDrafts(storage) {
         }
     }
 
-    if (!drafts.has(LEGACY_RECAP_DRAFT_ID)) {
+    if (!drafts.has(LEGACY_RECAP_DRAFT_ID) &&
+        storage.getItem(RECAP_DRAFT_PREFIX + LEGACY_RECAP_DRAFT_ID) !== DELETED_RECAP_DRAFT) {
         const legacy = parseRecapDraft(storage.getItem(LEGACY_RECAP_DRAFT_KEY));
         if (legacy) drafts.set(LEGACY_RECAP_DRAFT_ID, legacy);
     }
@@ -79,14 +83,21 @@ function readRecapDrafts(storage) {
 }
 
 function readRecapDraft(storage, id) {
-    const draft = parseRecapDraft(storage.getItem(RECAP_DRAFT_PREFIX + id));
+    const raw = storage.getItem(RECAP_DRAFT_PREFIX + id);
+    if (raw === DELETED_RECAP_DRAFT) return null;
+    const draft = parseRecapDraft(raw);
     if (!draft && id === LEGACY_RECAP_DRAFT_ID) {
         return parseRecapDraft(storage.getItem(LEGACY_RECAP_DRAFT_KEY));
     }
     return draft;
 }
 
+function isRecapDraftDeleted(storage, id) {
+    return storage.getItem(RECAP_DRAFT_PREFIX + id) === DELETED_RECAP_DRAFT;
+}
+
 function writeRecapDraft(storage, id, state) {
+    if (isRecapDraftDeleted(storage, id)) throw new DOMException('草稿已删除', 'NotFoundError');
     storage.setItem(RECAP_DRAFT_PREFIX + id, JSON.stringify(state));
 }
 
@@ -98,4 +109,10 @@ function addRecapDraft(storage, id, state) {
         storage.removeItem(RECAP_DRAFT_PREFIX + id);
         throw error;
     }
+}
+
+function deleteRecapDraft(storage, id) {
+    // Keep a marker so a stale tab or the legacy migration cannot restore a deleted draft.
+    storage.setItem(RECAP_DRAFT_PREFIX + id, DELETED_RECAP_DRAFT);
+    if (id === LEGACY_RECAP_DRAFT_ID) storage.removeItem(LEGACY_RECAP_DRAFT_KEY);
 }

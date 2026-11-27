@@ -52,6 +52,7 @@ async function readRecapBackup(file) {
         const draft = normalizeRecapDraft(backup.draft);
         const isString = value => typeof value === 'string';
         if (!draft || !Object.values(draft.inputs).every(isString) || !Array.isArray(backup.draft.episodes) ||
+            (Object.hasOwn(backup.draft, 'name') && !isString(backup.draft.name)) ||
             !backup.draft.episodes.every(episode => [episode?.name, episode?.img, episode?.number].every(isString)) ||
             (backup.draft.collectionShortlist !== null &&
                 (!draft.collectionShortlist || draft.collectionShortlist.entries.length !== backup.draft.collectionShortlist.entries.length)) ||

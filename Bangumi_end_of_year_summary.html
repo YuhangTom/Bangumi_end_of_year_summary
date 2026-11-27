@@ -19,7 +19,8 @@
                         <label for="recap-draft" class="sr-only">草稿</label>
                         <select id="recap-draft" aria-describedby="draft-note"></select>
                         <button id="new-draft-btn" type="button" class="button">新建草稿</button>
-                        <div class="draft-backup-actions">
+                        <div class="draft-actions">
+                            <button id="manage-draft-btn" type="button" class="text-button">管理草稿</button>
                             <button id="export-draft-btn" type="button" class="text-button">导出草稿</button>
                             <button id="import-draft-btn" type="button" class="text-button">导入草稿</button>
                             <input id="import-draft-file" type="file" accept="application/json,.json" hidden>
@@ -176,6 +177,34 @@
             </div>
         </footer>
     </div>
+
+    <dialog id="draft-manager" aria-labelledby="draft-manager-title" class="modal" data-html2canvas-ignore>
+        <div class="dialog">
+            <div class="dialog-header">
+                <h3 id="draft-manager-title">管理草稿</h3>
+                <button id="close-draft-manager" type="button" aria-label="关闭草稿管理" class="close-button">&times;</button>
+            </div>
+            <div class="dialog-body draft-manager-body">
+                <form id="draft-name-form">
+                    <label for="draft-name" class="field-label">草稿名称</label>
+                    <input id="draft-name" type="text" class="field" maxlength="48">
+                    <div class="draft-manager-actions">
+                        <button id="request-draft-deletion" type="button" class="text-button error">删除草稿</button>
+                        <button type="submit" class="button button-primary">保存名称</button>
+                    </div>
+                </form>
+                <div id="draft-delete-confirmation" hidden>
+                    <p id="draft-delete-question"></p>
+                    <div class="draft-manager-actions">
+                        <button id="cancel-draft-deletion" type="button" class="button">取消</button>
+                        <button id="confirm-draft-deletion" type="button" class="button draft-delete-button"
+                            aria-describedby="draft-delete-question">删除草稿</button>
+                    </div>
+                </div>
+                <p id="draft-manager-error" class="note error" role="alert"></p>
+            </div>
+        </div>
+    </dialog>
 
     <dialog id="smart-modal" aria-labelledby="entry-modal-title" class="modal" data-html2canvas-ignore>
         <div class="dialog">
@@ -400,6 +429,14 @@
             const draftFields = document.querySelectorAll('.save-target');
             const draftSelect = document.getElementById('recap-draft');
             const draftStatus = document.getElementById('draft-status');
+            const manageDraftButton = document.getElementById('manage-draft-btn');
+            const draftManager = document.getElementById('draft-manager');
+            const draftNameForm = document.getElementById('draft-name-form');
+            const draftName = document.getElementById('draft-name');
+            const draftManagerError = document.getElementById('draft-manager-error');
+            const draftDeleteConfirmation = document.getElementById('draft-delete-confirmation');
+            const requestDraftDeletion = document.getElementById('request-draft-deletion');
+            const cancelDraftDeletion = document.getElementById('cancel-draft-deletion');
             const exportDraftButton = document.getElementById('export-draft-btn');
             const importDraftButton = document.getElementById('import-draft-btn');
             const importDraftFile = document.getElementById('import-draft-file');
@@ -512,9 +549,7 @@
                 });
                 draftSelect.replaceChildren();
                 for (const [id, state] of orderedDrafts) {
-                    const year = state.inputs.year || currentYear;
-                    const username = String(state.inputs['bangumi-username'] ?? '').trim();
-                    const label = username ? `${year} · @${username}` : `${year} · 未关联账号`;
+                    const label = getDraftLabel(state);
                     const count = (labels.get(label) ?? 0) + 1;
                     labels.set(label, count);
                     const option = document.createElement('option');
@@ -525,36 +560,51 @@
                 draftSelect.value = activeDraftId;
             }
 
+            function getDraftLabel(state) {
+                const year = state.inputs.year || currentYear;
+                const username = String(state.inputs['bangumi-username'] ?? '').trim();
+                const account = username ? `@${username}` : '未关联账号';
+                const context = `${year} · ${account}`;
+                return state.name ? `${state.name} · ${context}` : context;
+            }
+
             function snapshotDraft(
                 inputOverrides = {},
                 collectionShortlist = drafts.get(activeDraftId)?.collectionShortlist ?? null,
                 nextSyncContext = syncContext
             ) {
                 const state = { inputs: {}, episodes: readEpisodes(), collectionShortlist, syncContext: nextSyncContext };
+                const name = drafts.get(activeDraftId)?.name;
+                if (name) state.name = name;
                 draftFields.forEach(el => state.inputs[el.id] = el.value);
                 Object.assign(state.inputs, inputOverrides);
                 return state;
             }
 
             function saveState(inputOverrides, collectionShortlist, nextSyncContext) {
-                const state = snapshotDraft(inputOverrides, collectionShortlist, nextSyncContext);
+                persistDraft(snapshotDraft(inputOverrides, collectionShortlist, nextSyncContext));
+            }
+
+            function persistDraft(state, message = '已自动保存草稿') {
                 writeRecapDraft(localStorage, activeDraftId, state);
-                const previousInputs = drafts.get(activeDraftId)?.inputs;
+                const previous = drafts.get(activeDraftId);
                 drafts.set(activeDraftId, state);
                 hasUnsavedDraft = false;
-                if (previousInputs?.year !== state.inputs.year ||
-                    previousInputs?.['bangumi-username'] !== state.inputs['bangumi-username']) {
+                if (previous?.name !== state.name || previous?.inputs.year !== state.inputs.year ||
+                    previous?.inputs['bangumi-username'] !== state.inputs['bangumi-username']) {
                     renderDraftOptions();
                 }
-                draftStatus.textContent = '已自动保存草稿';
+                draftStatus.textContent = message;
             }
 
             function autosaveDraft() {
                 hasUnsavedDraft = true;
                 try {
                     saveState();
-                } catch {
-                    draftStatus.textContent = '无法自动保存草稿，请检查浏览器存储';
+                } catch (error) {
+                    draftStatus.textContent = error.name === 'NotFoundError'
+                        ? '草稿已在其他标签页删除，请切换或新建草稿。'
+                        : '无法自动保存草稿，请检查浏览器存储';
                 }
             }
 
@@ -609,6 +659,8 @@
             function openDraft(id, state, message) {
                 activeDraftId = id;
                 drafts.set(id, state);
+                hasUnsavedDraft = false;
+                closeDraftManager();
                 closeEntryModal();
                 closeRankSwap();
                 closePosterPreview();
@@ -620,9 +672,17 @@
                 rankSwapStatus.textContent = '';
             }
 
+            function saveBeforeDraftChange() {
+                if (isRecapDraftDeleted(localStorage, activeDraftId)) {
+                    drafts.delete(activeDraftId);
+                } else if (hasUnsavedDraft) {
+                    saveState();
+                }
+            }
+
             function switchDraft(id, create = false) {
                 try {
-                    if (hasUnsavedDraft) saveState();
+                    saveBeforeDraftChange();
                     const state = create ? blankDraft() : readRecapDraft(localStorage, id);
                     if (!state) throw new Error('草稿无法读取');
                     if (create) addRecapDraft(localStorage, id, state);
@@ -636,6 +696,70 @@
 
             draftSelect.addEventListener('change', () => switchDraft(draftSelect.value));
             document.getElementById('new-draft-btn').addEventListener('click', () => switchDraft(createRecapDraftId(), true));
+
+            function closeDraftManager(restoreFocus = false) {
+                draftManager.close();
+                if (restoreFocus) manageDraftButton.focus();
+            }
+
+            function showDraftDeletion(confirming) {
+                draftNameForm.hidden = confirming;
+                draftDeleteConfirmation.hidden = !confirming;
+                draftManagerError.textContent = '';
+            }
+
+            manageDraftButton.addEventListener('click', () => {
+                draftName.value = drafts.get(activeDraftId)?.name ?? '';
+                showDraftDeletion(false);
+                draftManager.showModal();
+                draftName.focus();
+            });
+            document.getElementById('close-draft-manager').addEventListener('click', () => closeDraftManager(true));
+
+            draftNameForm.addEventListener('submit', event => {
+                event.preventDefault();
+                const state = snapshotDraft();
+                const name = draftName.value.trim();
+                if (name) state.name = name;
+                else delete state.name;
+                try {
+                    persistDraft(state, '已保存草稿名称');
+                    closeDraftManager(true);
+                } catch {
+                    draftManagerError.textContent = '无法保存草稿名称，请检查浏览器存储后重试。';
+                }
+            });
+
+            requestDraftDeletion.addEventListener('click', () => {
+                const label = draftSelect.selectedOptions[0].textContent;
+                document.getElementById('draft-delete-question').textContent = `确定删除「${label}」？`;
+                showDraftDeletion(true);
+                cancelDraftDeletion.focus();
+            });
+            cancelDraftDeletion.addEventListener('click', () => {
+                showDraftDeletion(false);
+                requestDraftDeletion.focus();
+            });
+            document.getElementById('confirm-draft-deletion').addEventListener('click', () => {
+                let remaining;
+                try {
+                    remaining = readRecapDrafts(localStorage);
+                    deleteRecapDraft(localStorage, activeDraftId);
+                } catch {
+                    draftManagerError.textContent = '无法删除草稿，请检查浏览器存储后重试。';
+                    return;
+                }
+
+                remaining.delete(activeDraftId);
+                drafts = remaining;
+                // The last-opened key is only a hint. Reload can find a remaining draft if this write fails.
+                const nextId = [...drafts.keys()].sort().at(-1) ?? createRecapDraftId();
+                try {
+                    localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, nextId);
+                } catch { /* The deletion is already saved. */ }
+                openDraft(nextId, drafts.get(nextId) ?? blankDraft(), '已删除草稿');
+                draftSelect.focus();
+            });
 
             function setBackupBusy(busy) {
                 exportDraftButton.disabled = busy;
@@ -678,7 +802,7 @@
                     let references = [];
                     try {
                         references = await restoreBackupArtwork(draft, artwork);
-                        if (hasUnsavedDraft) saveState();
+                        saveBeforeDraftChange();
                         addRecapDraft(localStorage, id, draft);
                     } catch {
                         await discardLocalArtworkBatch(references).catch(() => {});
@@ -1302,7 +1426,8 @@
             document.getElementById('close-rank-swap').addEventListener('click', () => closeRankSwap(true));
 
             const modalClosers = new Map([
-                [smartModal, closeEntryModal], [rankSwapModal, closeRankSwap], [summaryModal, closePosterPreview]
+                [draftManager, closeDraftManager], [smartModal, closeEntryModal],
+                [rankSwapModal, closeRankSwap], [summaryModal, closePosterPreview]
             ]);
             for (const [dialog, close] of modalClosers) {
                 dialog.addEventListener('cancel', event => {
