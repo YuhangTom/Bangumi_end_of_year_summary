@@ -151,6 +151,7 @@
                     <button id="add-episode-btn" type="button" class="button">+ 添加单集</button>
                 </div>
                 <div id="episodes-container"></div>
+                <p id="episode-order-status" class="sr-only" role="status"></p>
             </section>
         </main>
 
@@ -355,6 +356,8 @@
             };
             const countFields = RECAP_COUNT_FIELD_IDS.map(id => document.getElementById(id));
             const episodesContainer = document.getElementById('episodes-container');
+            const addEpisodeButton = document.getElementById('add-episode-btn');
+            const episodeOrderStatus = document.getElementById('episode-order-status');
             const summaryModal = document.getElementById('summary-modal');
             const generateSummary = document.getElementById('generate-summary');
             const posterFormatSelect = document.getElementById('poster-format');
@@ -495,18 +498,9 @@
                 collectionShortlist = drafts.get(activeDraftId)?.collectionShortlist ?? null,
                 nextSyncContext = syncContext
             ) {
-                const state = { inputs: {}, episodes: [], collectionShortlist, syncContext: nextSyncContext };
+                const state = { inputs: {}, episodes: readEpisodes(), collectionShortlist, syncContext: nextSyncContext };
                 draftFields.forEach(el => state.inputs[el.id] = el.value);
                 Object.assign(state.inputs, inputOverrides);
-                document.querySelectorAll('.episode-entry').forEach((entry) => {
-                    const id = entry.id.split('-')[1];
-                    const animeId = `ep-anime-${id}`;
-                    state.episodes.push({
-                        name: document.getElementById(`data-name-${animeId}`)?.value || '',
-                        img: document.getElementById(`data-img-${animeId}`)?.value || '',
-                        number: document.getElementById(`ep-number-${id}`)?.value || ''
-                    });
-                });
                 writeRecapDraft(localStorage, activeDraftId, state);
                 const previousInputs = drafts.get(activeDraftId)?.inputs;
                 drafts.set(activeDraftId, state);
@@ -550,6 +544,7 @@
                 episodesContainer.querySelectorAll('img').forEach(releasePickArtwork);
                 episodesContainer.replaceChildren();
                 state.episodes.forEach(episode => addEpisode(episode));
+                updateEpisodeOrder();
                 showCountError(null);
                 refreshCounts();
             }
@@ -795,7 +790,7 @@
                     nickname: profile?.nickname || inputs.username.value.trim(),
                     avatar: profile?.avatar ?? '',
                     items: {},
-                    episodes: []
+                    episodes: readEpisodes()
                 };
                 const formatId = posterFormatSelect.value;
                 const format = POSTER_FORMATS.get(formatId);
@@ -812,15 +807,6 @@
                         img: imgEl?.value ?? '',
                         label: config.label
                     };
-                });
-                document.querySelectorAll('.episode-entry').forEach(entry => {
-                    const id = entry.id.split('-')[1];
-                    const animeId = `ep-anime-${id}`;
-                    data.episodes.push({
-                        name: document.getElementById(`data-name-${animeId}`)?.value ?? '',
-                        img: document.getElementById(`data-img-${animeId}`)?.value ?? '',
-                        number: document.getElementById(`ep-number-${id}`)?.value ?? ''
-                    });
                 });
 
                 summaryModal.dataset.posterLayout = format.layout;
@@ -885,6 +871,32 @@
                 }
             });
 
+            function readEpisodes() {
+                return Array.from(episodesContainer.children, entry => {
+                    const id = entry.id.split('-')[1];
+                    const animeId = `ep-anime-${id}`;
+                    return {
+                        name: document.getElementById(`data-name-${animeId}`).value,
+                        img: document.getElementById(`data-img-${animeId}`).value,
+                        number: document.getElementById(`ep-number-${id}`).value
+                    };
+                });
+            }
+
+            function updateEpisodeOrder(movedEntry) {
+                const entries = Array.from(episodesContainer.children);
+                entries.forEach((entry, index) => {
+                    const up = entry.querySelector('[data-episode-move="up"]');
+                    const down = entry.querySelector('[data-episode-move="down"]');
+                    up.disabled = index === 0;
+                    down.disabled = index === entries.length - 1;
+                    up.setAttribute('aria-label', `上移第 ${index + 1} 项`);
+                    down.setAttribute('aria-label', `下移第 ${index + 1} 项`);
+                });
+                const position = entries.indexOf(movedEntry) + 1;
+                episodeOrderStatus.textContent = position ? `已移至第 ${position} 项，共 ${entries.length} 项。` : '';
+            }
+
             function addEpisode(data = {}) {
                 episodeCounter++;
                 const uniqueId = episodeCounter;
@@ -900,7 +912,13 @@
                     <div>
                         <label for="ep-number-${uniqueId}" class="field-label">集数</label>
                         <input type="number" id="ep-number-${uniqueId}" class="save-target field">
-                        <button type="button" class="text-button error" data-remove-episode>删除单集</button>
+                        <div class="episode-actions">
+                            <div class="episode-moves">
+                                <button type="button" class="button episode-move" data-episode-move="up" title="上移">↑</button>
+                                <button type="button" class="button episode-move" data-episode-move="down" title="下移">↓</button>
+                            </div>
+                            <button type="button" class="text-button error" data-remove-episode>删除单集</button>
+                        </div>
                     </div>`;
                 episodesContainer.appendChild(entry);
                 setPick(animeId, data.name ?? '', data.img ?? '');
@@ -908,11 +926,35 @@
                 entry.querySelector('[data-remove-episode]').addEventListener('click', () => {
                     releasePickArtwork(entry.querySelector('img'));
                     entry.remove();
+                    updateEpisodeOrder();
                     autosaveDraft();
-                    document.getElementById('add-episode-btn').focus();
+                    addEpisodeButton.focus();
                 });
             }
-            document.getElementById('add-episode-btn').addEventListener('click', () => { addEpisode(); autosaveDraft(); });
+
+            addEpisodeButton.addEventListener('click', () => {
+                addEpisode();
+                updateEpisodeOrder();
+                autosaveDraft();
+            });
+
+            episodesContainer.addEventListener('click', event => {
+                const button = event.target.closest('[data-episode-move]');
+                if (!button) return;
+
+                const entry = button.closest('.episode-entry');
+                const movesUp = button.dataset.episodeMove === 'up';
+                const neighbor = movesUp ? entry.previousElementSibling : entry.nextElementSibling;
+                if (!neighbor) return;
+
+                if (movesUp) neighbor.before(entry);
+                else neighbor.after(entry);
+
+                updateEpisodeOrder(entry);
+                autosaveDraft();
+                const focusButton = button.disabled ? entry.querySelector('[data-episode-move]:enabled') : button;
+                focusButton.focus();
+            });
 
             function showManualArtwork(artwork) {
                 if (manualArtwork?.url) URL.revokeObjectURL(manualArtwork.url);

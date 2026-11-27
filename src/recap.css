@@ -313,6 +313,30 @@ button:disabled { cursor: wait; opacity: .65; }
 
 .episode-entry .text-button { margin-top: 4px; }
 
+.episode-actions, .episode-moves {
+    display: flex;
+    align-items: center;
+}
+
+.episode-actions {
+    flex-wrap: wrap;
+    gap: 0 8px;
+    margin-top: 4px;
+}
+
+.episode-moves { gap: 4px; }
+
+.episode-actions .text-button { margin-top: 0; }
+
+.episode-move {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    font-size: 1rem;
+}
+
+.episode-move:disabled { cursor: default; }
+
 .action-bar {
     position: sticky;
     z-index: 1;
