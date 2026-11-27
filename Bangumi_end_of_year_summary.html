@@ -171,6 +171,11 @@
         </main>
 
         <footer class="action-bar">
+            <div id="removal-undo" class="page-width removal-undo" hidden>
+                <p id="removal-undo-note" class="note"></p>
+                <button id="undo-removal-btn" type="button" class="text-button" aria-describedby="removal-undo-note">撤销</button>
+            </div>
+            <p id="removal-undo-status" class="sr-only" role="status"></p>
             <div class="page-width">
                 <small lang="en">Designed by Konico</small>
                 <div class="export-controls">
@@ -412,6 +417,10 @@
             const episodesContainer = document.getElementById('episodes-container');
             const addEpisodeButton = document.getElementById('add-episode-btn');
             const episodeOrderStatus = document.getElementById('episode-order-status');
+            const removalUndo = document.getElementById('removal-undo');
+            const removalUndoNote = document.getElementById('removal-undo-note');
+            const removalUndoButton = document.getElementById('undo-removal-btn');
+            const removalUndoStatus = document.getElementById('removal-undo-status');
             const summaryModal = document.getElementById('summary-modal');
             const generateSummary = document.getElementById('generate-summary');
             const posterFormatSelect = document.getElementById('poster-format');
@@ -483,6 +492,7 @@
             let posterURL = null;
             let manualArtwork = null;
             let artworkOperation = null;
+            let lastRemoval = null;
 
             function releasePickArtwork(img) {
                 const previous = localPickArtwork.get(img);
@@ -543,10 +553,36 @@
             }
 
             function setPick(id, name, img) {
+                if ((name || img) && lastRemoval?.pickId === id) clearRemovalUndo();
                 document.getElementById(`data-name-${id}`).value = name;
                 document.getElementById(`data-img-${id}`).value = img;
                 renderPick(id);
             }
+
+            function clearRemovalUndo() {
+                lastRemoval = null;
+                removalUndo.hidden = true;
+                removalUndoNote.textContent = '';
+                removalUndoStatus.textContent = '';
+            }
+
+            function offerRemovalUndo(message, restore, pickId = null) {
+                lastRemoval = { restore, pickId };
+                removalUndoStatus.textContent = '';
+                removalUndoNote.textContent = message;
+                removalUndo.hidden = false;
+                removalUndoButton.focus({ preventScroll: true });
+            }
+
+            removalUndoButton.addEventListener('click', () => {
+                if (!lastRemoval) return;
+                const { restore } = lastRemoval;
+                clearRemovalUndo();
+                const restored = restore();
+                autosaveDraft();
+                restored.focus();
+                removalUndoStatus.textContent = '已撤销。';
+            });
 
             // --- State Management ---
             function blankDraft() {
@@ -705,6 +741,7 @@
                 hasUnsavedDraft = false;
                 conflictedDraftName = undefined;
                 clearDraftConflict();
+                clearRemovalUndo();
                 closeDraftManager();
                 closeEntryModal();
                 closeRankSwap();
@@ -1200,15 +1237,16 @@
                 }
             });
 
+            function readEpisode(entry) {
+                const id = entry.id.split('-')[1];
+                return {
+                    ...readPick(`ep-anime-${id}`),
+                    number: document.getElementById(`ep-number-${id}`).value
+                };
+            }
+
             function readEpisodes() {
-                return Array.from(episodesContainer.children, entry => {
-                    const id = entry.id.split('-')[1];
-                    const animeId = `ep-anime-${id}`;
-                    return {
-                        ...readPick(animeId),
-                        number: document.getElementById(`ep-number-${id}`).value
-                    };
-                });
+                return Array.from(episodesContainer.children, readEpisode);
             }
 
             function updateEpisodeOrder(movedEntry) {
@@ -1225,7 +1263,7 @@
                 episodeOrderStatus.textContent = position ? `已移至第 ${position} 项，共 ${entries.length} 项。` : '';
             }
 
-            function addEpisode(data = {}) {
+            function addEpisode(data = {}, before = null) {
                 episodeCounter++;
                 const uniqueId = episodeCounter;
                 const animeId = `ep-anime-${uniqueId}`;
@@ -1248,16 +1286,24 @@
                             <button type="button" class="text-button error" data-remove-episode>删除单集</button>
                         </div>
                     </div>`;
-                episodesContainer.appendChild(entry);
+                episodesContainer.insertBefore(entry, before);
                 setPick(animeId, data.name ?? '', data.img ?? '');
                 entry.querySelector(`#ep-number-${uniqueId}`).value = data.number ?? '';
                 entry.querySelector('[data-remove-episode]').addEventListener('click', () => {
+                    const episode = readEpisode(entry);
+                    const index = Array.from(episodesContainer.children).indexOf(entry);
                     releasePickArtwork(entry.querySelector('img'));
                     entry.remove();
                     updateEpisodeOrder();
                     autosaveDraft();
-                    addEpisodeButton.focus();
+                    const label = episode.name || (episode.number ? `第 ${episode.number} 集` : '单集');
+                    offerRemovalUndo(`已删除「${label}」`, () => {
+                        const restored = addEpisode(episode, episodesContainer.children[index] ?? null);
+                        updateEpisodeOrder();
+                        return restored.querySelector('.pick-cover');
+                    });
                 });
+                return entry;
             }
 
             addEpisodeButton.addEventListener('click', () => {
@@ -1585,9 +1631,13 @@
                 const remove = e.target.closest('[data-remove-pick]');
                 if (remove) {
                     const id = remove.dataset.removePick;
+                    const pick = readPick(id);
                     setPick(id, '', '');
                     autosaveDraft();
-                    document.getElementById(`pick-cover-${id}`).focus();
+                    offerRemovalUndo(`已移除「${pick.name || itemConfig[id].label}」`, () => {
+                        setPick(id, pick.name, pick.img);
+                        return document.getElementById(`pick-cover-${id}`);
+                    }, id);
                     return;
                 }
 

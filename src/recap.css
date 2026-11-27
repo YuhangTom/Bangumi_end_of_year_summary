@@ -349,6 +349,22 @@ button:disabled { cursor: wait; opacity: .65; }
     color: var(--muted);
 }
 
+.removal-undo {
+    margin-bottom: 8px;
+    padding: 0 10px;
+    border-radius: 4px;
+    background: var(--paper);
+}
+
+.removal-undo .note {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.removal-undo .text-button { flex-shrink: 0; }
+
 .export-controls {
     display: flex;
     align-items: center;
