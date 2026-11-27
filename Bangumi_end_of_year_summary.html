@@ -31,6 +31,13 @@
                 <p id="draft-note" class="note">草稿自动保存在此浏览器。</p>
                 <p id="draft-status" class="note" role="status"></p>
                 <p id="draft-backup-status" class="note" role="status"></p>
+                <div id="draft-conflict" hidden>
+                    <p id="draft-conflict-status" class="note" role="status"></p>
+                    <div class="draft-actions">
+                        <button id="open-saved-draft" type="button" class="text-button">打开已保存版本</button>
+                        <button id="save-draft-copy" type="button" class="text-button">另存为草稿</button>
+                    </div>
+                </div>
             </div>
         </header>
 
@@ -429,6 +436,9 @@
             const draftFields = document.querySelectorAll('.save-target');
             const draftSelect = document.getElementById('recap-draft');
             const draftStatus = document.getElementById('draft-status');
+            const draftConflict = document.getElementById('draft-conflict');
+            const draftConflictStatus = document.getElementById('draft-conflict-status');
+            const openSavedDraftButton = document.getElementById('open-saved-draft');
             const manageDraftButton = document.getElementById('manage-draft-btn');
             const draftManager = document.getElementById('draft-manager');
             const draftNameForm = document.getElementById('draft-name-form');
@@ -458,6 +468,9 @@
             const localPickArtwork = new Map();
             let drafts = new Map();
             let activeDraftId = createRecapDraftId();
+            let activeDraftVersion = null;
+            let draftView = 0;
+            let conflictedDraftName;
             let hasUnsavedDraft = false;
             let syncContext = null;
             let invalidCountField = null;
@@ -574,7 +587,7 @@
                 nextSyncContext = syncContext
             ) {
                 const state = { inputs: {}, episodes: readEpisodes(), collectionShortlist, syncContext: nextSyncContext };
-                const name = drafts.get(activeDraftId)?.name;
+                const name = conflictedDraftName ?? drafts.get(activeDraftId)?.name;
                 if (name) state.name = name;
                 draftFields.forEach(el => state.inputs[el.id] = el.value);
                 Object.assign(state.inputs, inputOverrides);
@@ -586,10 +599,17 @@
             }
 
             function persistDraft(state, message = '已自动保存草稿') {
-                writeRecapDraft(localStorage, activeDraftId, state);
+                try {
+                    activeDraftVersion = writeRecapDraft(localStorage, activeDraftId, state, activeDraftVersion);
+                } catch (error) {
+                    if (error instanceof RecapDraftConflictError) showDraftConflict();
+                    throw error;
+                }
                 const previous = drafts.get(activeDraftId);
                 drafts.set(activeDraftId, state);
                 hasUnsavedDraft = false;
+                conflictedDraftName = undefined;
+                clearDraftConflict();
                 if (previous?.name !== state.name || previous?.inputs.year !== state.inputs.year ||
                     previous?.inputs['bangumi-username'] !== state.inputs['bangumi-username']) {
                     renderDraftOptions();
@@ -597,11 +617,29 @@
                 draftStatus.textContent = message;
             }
 
-            function autosaveDraft() {
+            function showDraftConflict() {
+                draftConflict.hidden = false;
+                const message = hasUnsavedDraft ? '草稿已在另一标签页更新。本页修改尚未保存。' : '草稿已在另一标签页更新。';
+                if (draftConflictStatus.textContent !== message) draftConflictStatus.textContent = message;
+                openSavedDraftButton.textContent = hasUnsavedDraft ? '放弃修改并重开' : '打开已保存版本';
+                draftStatus.textContent = '';
+            }
+
+            function clearDraftConflict() {
+                draftConflict.hidden = true;
+                draftConflictStatus.textContent = '';
+            }
+
+            async function autosaveDraft() {
+                const id = activeDraftId;
                 hasUnsavedDraft = true;
+                if (!draftConflict.hidden) showDraftConflict();
                 try {
-                    saveState();
+                    await withRecapDraftLock(() => {
+                        if (id === activeDraftId && hasUnsavedDraft) saveState();
+                    });
                 } catch (error) {
+                    if (id !== activeDraftId || error instanceof RecapDraftConflictError) return;
                     draftStatus.textContent = error.name === 'NotFoundError'
                         ? '草稿已在其他标签页删除，请切换或新建草稿。'
                         : '无法自动保存草稿，请检查浏览器存储';
@@ -647,6 +685,9 @@
                     if (legacy && localStorage.getItem(RECAP_DRAFT_PREFIX + LEGACY_RECAP_DRAFT_ID) === null) {
                         writeRecapDraft(localStorage, LEGACY_RECAP_DRAFT_ID, legacy);
                     }
+                    const record = readRecapDraftRecord(localStorage, activeDraftId);
+                    activeDraftVersion = record.version;
+                    if (record.state) drafts.set(activeDraftId, record.state);
                 } catch {
                     draftStatus.textContent = '无法读取或迁移部分草稿，请检查浏览器存储';
                 }
@@ -656,10 +697,14 @@
                 renderDraftOptions();
             }
 
-            function openDraft(id, state, message) {
+            function openDraft(id, state, version, message) {
                 activeDraftId = id;
+                activeDraftVersion = version;
+                draftView++;
                 drafts.set(id, state);
                 hasUnsavedDraft = false;
+                conflictedDraftName = undefined;
+                clearDraftConflict();
                 closeDraftManager();
                 closeEntryModal();
                 closeRankSwap();
@@ -680,22 +725,65 @@
                 }
             }
 
-            function switchDraft(id, create = false) {
+            async function switchDraft(id, create = false) {
                 try {
-                    saveBeforeDraftChange();
-                    const state = create ? blankDraft() : readRecapDraft(localStorage, id);
-                    if (!state) throw new Error('草稿无法读取');
-                    if (create) addRecapDraft(localStorage, id, state);
-                    else localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, id);
-                    openDraft(id, state, create ? '已新建草稿' : '已打开草稿');
-                } catch {
+                    await withRecapDraftLock(() => {
+                        saveBeforeDraftChange();
+                        const record = create ? { state: blankDraft() } : readRecapDraftRecord(localStorage, id);
+                        if (!record.state) throw new Error('草稿无法读取');
+                        if (create) record.version = addRecapDraft(localStorage, id, record.state);
+                        else localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, id);
+                        openDraft(id, record.state, record.version, create ? '已新建草稿' : '已打开草稿');
+                    });
+                } catch (error) {
                     draftSelect.value = activeDraftId;
-                    draftStatus.textContent = '无法切换草稿，请检查浏览器存储';
+                    if (!(error instanceof RecapDraftConflictError)) draftStatus.textContent = '无法切换草稿，请检查浏览器存储';
                 }
             }
 
             draftSelect.addEventListener('change', () => switchDraft(draftSelect.value));
             document.getElementById('new-draft-btn').addEventListener('click', () => switchDraft(createRecapDraftId(), true));
+
+            window.addEventListener('storage', event => {
+                if (event.key !== RECAP_DRAFT_PREFIX + activeDraftId || event.newValue === DELETED_RECAP_DRAFT) return;
+                const version = localStorage.getItem(event.key);
+                if (version !== activeDraftVersion && version !== DELETED_RECAP_DRAFT) showDraftConflict();
+            });
+
+            openSavedDraftButton.addEventListener('click', async () => {
+                const id = activeDraftId;
+                try {
+                    await withRecapDraftLock(() => {
+                        if (id !== activeDraftId) return;
+                        const { state, version } = readRecapDraftRecord(localStorage, id);
+                        if (!state) throw new Error('草稿无法读取');
+                        openDraft(id, state, version, '已打开已保存版本');
+                        draftSelect.focus();
+                    });
+                } catch {
+                    draftStatus.textContent = '无法打开已保存版本。可将本页另存为草稿。';
+                }
+            });
+
+            document.getElementById('save-draft-copy').addEventListener('click', async () => {
+                const sourceId = activeDraftId;
+                try {
+                    await withRecapDraftLock(() => {
+                        if (sourceId !== activeDraftId) return;
+                        const id = createRecapDraftId();
+                        const state = snapshotDraft();
+                        state.name = state.name ? `${state.name}（副本）` : '草稿副本';
+                        const saved = readRecapDraftRecord(localStorage, sourceId).state;
+                        const version = addRecapDraft(localStorage, id, state);
+                        if (saved) drafts.set(sourceId, saved);
+                        else drafts.delete(sourceId);
+                        openDraft(id, state, version, '已将本页另存为草稿');
+                        draftSelect.focus();
+                    });
+                } catch {
+                    draftStatus.textContent = '无法另存草稿，请检查浏览器存储后重试。';
+                }
+            });
 
             function closeDraftManager(restoreFocus = false) {
                 draftManager.close();
@@ -709,24 +797,37 @@
             }
 
             manageDraftButton.addEventListener('click', () => {
-                draftName.value = drafts.get(activeDraftId)?.name ?? '';
+                draftName.value = conflictedDraftName ?? drafts.get(activeDraftId)?.name ?? '';
                 showDraftDeletion(false);
                 draftManager.showModal();
                 draftName.focus();
             });
             document.getElementById('close-draft-manager').addEventListener('click', () => closeDraftManager(true));
 
-            draftNameForm.addEventListener('submit', event => {
+            draftNameForm.addEventListener('submit', async event => {
                 event.preventDefault();
-                const state = snapshotDraft();
+                const view = draftView;
                 const name = draftName.value.trim();
-                if (name) state.name = name;
-                else delete state.name;
                 try {
-                    persistDraft(state, '已保存草稿名称');
-                    closeDraftManager(true);
-                } catch {
-                    draftManagerError.textContent = '无法保存草稿名称，请检查浏览器存储后重试。';
+                    await withRecapDraftLock(() => {
+                        if (view !== draftView || !draftManager.open) return;
+                        const state = snapshotDraft();
+                        if (name) state.name = name;
+                        else delete state.name;
+                        persistDraft(state, '已保存草稿名称');
+                        closeDraftManager(true);
+                    });
+                } catch (error) {
+                    if (view !== draftView) return;
+                    if (error instanceof RecapDraftConflictError) {
+                        conflictedDraftName = name;
+                        hasUnsavedDraft = true;
+                        showDraftConflict();
+                        closeDraftManager();
+                        document.getElementById('save-draft-copy').focus();
+                    } else {
+                        draftManagerError.textContent = '无法保存草稿名称，请检查浏览器存储后重试。';
+                    }
                 }
             });
 
@@ -740,25 +841,33 @@
                 showDraftDeletion(false);
                 requestDraftDeletion.focus();
             });
-            document.getElementById('confirm-draft-deletion').addEventListener('click', () => {
-                let remaining;
+            document.getElementById('confirm-draft-deletion').addEventListener('click', async () => {
+                const view = draftView;
                 try {
-                    remaining = readRecapDrafts(localStorage);
-                    deleteRecapDraft(localStorage, activeDraftId);
-                } catch {
-                    draftManagerError.textContent = '无法删除草稿，请检查浏览器存储后重试。';
-                    return;
+                    await withRecapDraftLock(() => {
+                        if (view !== draftView || !draftManager.open || draftDeleteConfirmation.hidden) return;
+                        const remaining = readRecapDrafts(localStorage);
+                        deleteRecapDraft(localStorage, activeDraftId, activeDraftVersion);
+                        remaining.delete(activeDraftId);
+                        drafts = remaining;
+                        const nextId = [...drafts.keys()].sort().at(-1) ?? createRecapDraftId();
+                        const { state, version } = readRecapDraftRecord(localStorage, nextId);
+                        try {
+                            localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, nextId);
+                        } catch { /* The deletion is already saved. */ }
+                        openDraft(nextId, state ?? blankDraft(), version, '已删除草稿');
+                        draftSelect.focus();
+                    });
+                } catch (error) {
+                    if (view !== draftView) return;
+                    if (error instanceof RecapDraftConflictError) {
+                        showDraftConflict();
+                        closeDraftManager();
+                        openSavedDraftButton.focus();
+                    } else {
+                        draftManagerError.textContent = '无法删除草稿，请检查浏览器存储后重试。';
+                    }
                 }
-
-                remaining.delete(activeDraftId);
-                drafts = remaining;
-                // The last-opened key is only a hint. Reload can find a remaining draft if this write fails.
-                const nextId = [...drafts.keys()].sort().at(-1) ?? createRecapDraftId();
-                try {
-                    localStorage.setItem(ACTIVE_RECAP_DRAFT_KEY, nextId);
-                } catch { /* The deletion is already saved. */ }
-                openDraft(nextId, drafts.get(nextId) ?? blankDraft(), '已删除草稿');
-                draftSelect.focus();
             });
 
             function setBackupBusy(busy) {
@@ -802,13 +911,17 @@
                     let references = [];
                     try {
                         references = await restoreBackupArtwork(draft, artwork);
-                        saveBeforeDraftChange();
-                        addRecapDraft(localStorage, id, draft);
-                    } catch {
+                        await withRecapDraftLock(() => {
+                            saveBeforeDraftChange();
+                            const version = addRecapDraft(localStorage, id, draft);
+                            references = [];
+                            openDraft(id, draft, version, '已导入为新草稿');
+                        });
+                    } catch (error) {
                         await discardLocalArtworkBatch(references).catch(() => {});
+                        if (error instanceof RecapDraftConflictError) throw error;
                         throw new Error('无法保存导入的草稿，请检查浏览器存储后重试。');
                     }
-                    openDraft(id, draft, '已导入为新草稿');
                 } catch (error) {
                     backupStatus.textContent = error.message;
                 } finally {
@@ -835,7 +948,7 @@
             // --- Sync Logic ---
             const syncButton = document.getElementById('sync-user-btn');
             syncButton.addEventListener('click', async () => {
-                const draftId = activeDraftId;
+                const view = draftView;
                 const username = inputs.username.value.trim();
                 const year = inputs.year.value;
                 if (!username) {
@@ -849,7 +962,7 @@
 
                 const previousCounts = countFields.map(field => field.value);
                 const previousSyncContext = syncContext;
-                const matchesRequest = () => draftId === activeDraftId && syncContext === previousSyncContext &&
+                const matchesRequest = () => view === draftView && syncContext === previousSyncContext &&
                     inputs.username.value.trim() === username && inputs.year.value === year &&
                     countFields.every((field, index) => field.value === previousCounts[index]);
                 const btnText = syncButton.querySelector('.btn-text');
@@ -865,33 +978,35 @@
                             syncStatus.textContent = `正在扫描看过的动画（已读取 ${offset} 条）...`;
                         }
                     });
-                    if (draftId !== activeDraftId) return;
-                    if (!matchesRequest()) {
-                        syncStatus.textContent = '同步期间表单已修改，请重新同步';
-                        return;
-                    }
+                    await withRecapDraftLock(() => {
+                        if (view !== draftView) return;
+                        if (!matchesRequest()) {
+                            syncStatus.textContent = '同步期间表单已修改，请重新同步';
+                            return;
+                        }
 
-                    const syncedValues = {
-                        [inputs.watched.id]: String(recap.finishedThisYear),
-                        [inputs.watching.id]: String(recap.newShowsFinished),
-                        [inputs.total.id]: String(recap.totalUpToYear)
-                    };
-                    const nextSyncContext = {
-                        username, year, nickname: recap.nickname, avatar: recap.avatar, countFields: RECAP_COUNT_FIELD_IDS
-                    };
-                    saveState(syncedValues, { username, year, entries: recap.shortlist }, nextSyncContext);
-                    syncContext = nextSyncContext;
-                    for (const [id, value] of Object.entries(syncedValues)) {
-                        document.getElementById(id).value = value;
-                    }
-                    renderProfile();
-                    refreshCounts();
-                    syncStatus.textContent = recap.shortlist.length
-                        ? '同步完成！添加动画时可从「我的收藏」中选择。'
-                        : '同步完成！';
-                    if (currentTargetId && collectionTab.getAttribute('aria-pressed') === 'true') {
-                        renderCollectionShortlist();
-                    }
+                        const syncedValues = {
+                            [inputs.watched.id]: String(recap.finishedThisYear),
+                            [inputs.watching.id]: String(recap.newShowsFinished),
+                            [inputs.total.id]: String(recap.totalUpToYear)
+                        };
+                        const nextSyncContext = {
+                            username, year, nickname: recap.nickname, avatar: recap.avatar, countFields: RECAP_COUNT_FIELD_IDS
+                        };
+                        saveState(syncedValues, { username, year, entries: recap.shortlist }, nextSyncContext);
+                        syncContext = nextSyncContext;
+                        for (const [id, value] of Object.entries(syncedValues)) {
+                            document.getElementById(id).value = value;
+                        }
+                        renderProfile();
+                        refreshCounts();
+                        syncStatus.textContent = recap.shortlist.length
+                            ? '同步完成！添加动画时可从「我的收藏」中选择。'
+                            : '同步完成！';
+                        if (currentTargetId && collectionTab.getAttribute('aria-pressed') === 'true') {
+                            renderCollectionShortlist();
+                        }
+                    });
                 } catch (error) {
                     if (matchesRequest()) syncStatus.textContent = `同步失败：${error.message}`;
                 } finally {
@@ -1562,7 +1677,9 @@
                 }
             });
 
-            loadInitialDraft();
+            withRecapDraftLock(loadInitialDraft).catch(() => {
+                draftStatus.textContent = '无法打开草稿，请重新加载页面。';
+            });
         });
     </script>
 </body>

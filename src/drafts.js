@@ -3,7 +3,19 @@ const ACTIVE_RECAP_DRAFT_KEY = 'bgm_summary_active_draft_v10';
 const LEGACY_RECAP_DRAFT_KEY = 'bgm_summary_state_v9';
 const LEGACY_RECAP_DRAFT_ID = 'legacy';
 const DELETED_RECAP_DRAFT = 'null';
+const RECAP_DRAFT_LOCK = 'bangumi-recap-drafts';
 const RECAP_COUNT_FIELD_IDS = ['watching-count', 'watched-count', 'total-watched'];
+
+class RecapDraftConflictError extends Error {
+    constructor() {
+        super('草稿已在另一标签页更新，请选择要保留的版本。');
+    }
+}
+
+async function withRecapDraftLock(operation) {
+    if (navigator.locks) return navigator.locks.request(RECAP_DRAFT_LOCK, operation);
+    return operation();
+}
 
 function createRecapDraftId() {
     return `${Date.now()}-${crypto.getRandomValues(new Uint32Array(1))[0]}`;
@@ -82,36 +94,45 @@ function readRecapDrafts(storage) {
     return drafts;
 }
 
-function readRecapDraft(storage, id) {
-    const raw = storage.getItem(RECAP_DRAFT_PREFIX + id);
-    if (raw === DELETED_RECAP_DRAFT) return null;
-    const draft = parseRecapDraft(raw);
-    if (!draft && id === LEGACY_RECAP_DRAFT_ID) {
-        return parseRecapDraft(storage.getItem(LEGACY_RECAP_DRAFT_KEY));
+function readRecapDraftRecord(storage, id) {
+    const version = storage.getItem(RECAP_DRAFT_PREFIX + id);
+    let state = parseRecapDraft(version);
+    if (!state && id === LEGACY_RECAP_DRAFT_ID && version !== DELETED_RECAP_DRAFT) {
+        state = parseRecapDraft(storage.getItem(LEGACY_RECAP_DRAFT_KEY));
     }
-    return draft;
+    return { state, version };
 }
 
 function isRecapDraftDeleted(storage, id) {
     return storage.getItem(RECAP_DRAFT_PREFIX + id) === DELETED_RECAP_DRAFT;
 }
 
-function writeRecapDraft(storage, id, state) {
-    if (isRecapDraftDeleted(storage, id)) throw new DOMException('草稿已删除', 'NotFoundError');
-    storage.setItem(RECAP_DRAFT_PREFIX + id, JSON.stringify(state));
+function checkRecapDraftVersion(storage, id, expected) {
+    const version = storage.getItem(RECAP_DRAFT_PREFIX + id);
+    if (version === DELETED_RECAP_DRAFT) throw new DOMException('草稿已删除', 'NotFoundError');
+    if (version !== expected) throw new RecapDraftConflictError();
+}
+
+function writeRecapDraft(storage, id, state, expected = null) {
+    checkRecapDraftVersion(storage, id, expected);
+    const version = JSON.stringify(state);
+    storage.setItem(RECAP_DRAFT_PREFIX + id, version);
+    return version;
 }
 
 function addRecapDraft(storage, id, state) {
-    writeRecapDraft(storage, id, state);
+    const version = writeRecapDraft(storage, id, state);
     try {
         storage.setItem(ACTIVE_RECAP_DRAFT_KEY, id);
     } catch (error) {
         storage.removeItem(RECAP_DRAFT_PREFIX + id);
         throw error;
     }
+    return version;
 }
 
-function deleteRecapDraft(storage, id) {
+function deleteRecapDraft(storage, id, expected) {
+    checkRecapDraftVersion(storage, id, expected);
     // Keep a marker so a stale tab or the legacy migration cannot restore a deleted draft.
     storage.setItem(RECAP_DRAFT_PREFIX + id, DELETED_RECAP_DRAFT);
     if (id === LEGACY_RECAP_DRAFT_ID) storage.removeItem(LEGACY_RECAP_DRAFT_KEY);
