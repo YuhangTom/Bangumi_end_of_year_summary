@@ -45,9 +45,8 @@
                     <img id="user-avatar-preview" alt="" class="profile-avatar" hidden>
                     <div>
                         <label for="user-nickname" class="field-label">昵称</label>
-                        <input type="text" id="user-nickname" class="save-target profile-name"
+                        <input type="text" id="user-nickname" class="profile-name"
                             placeholder="等待同步" readonly>
-                        <input type="hidden" id="user-avatar-url" class="save-target">
                     </div>
                 </div>
 
@@ -77,6 +76,8 @@
                     </div>
                 </div>
                 <p id="count-error" class="note error" role="alert"></p>
+                <p id="stale-count-status" class="note" role="status"></p>
+                <button id="keep-manual-counts" type="button" class="text-button" hidden>保留为手动数据</button>
                 <p class="note">同步仅统计可见的「看过」收藏，按收藏更新时间估算，数字可手动调整。</p>
                 <p id="sync-status" class="note" role="status"></p>
             </section>
@@ -350,9 +351,9 @@
                 total: document.getElementById('total-watched'),
                 username: document.getElementById('bangumi-username'),
                 nickname: document.getElementById('user-nickname'),
-                avatar: document.getElementById('user-avatar-preview'),
-                avatarHidden: document.getElementById('user-avatar-url')
+                avatar: document.getElementById('user-avatar-preview')
             };
+            const countFields = RECAP_COUNT_FIELD_IDS.map(id => document.getElementById(id));
             const episodesContainer = document.getElementById('episodes-container');
             const summaryModal = document.getElementById('summary-modal');
             const generateSummary = document.getElementById('generate-summary');
@@ -369,6 +370,8 @@
             const renderStage = document.getElementById('render-stage');
             const syncStatus = document.getElementById('sync-status');
             const countError = document.getElementById('count-error');
+            const staleCountStatus = document.getElementById('stale-count-status');
+            const keepManualCounts = document.getElementById('keep-manual-counts');
             const currentYear = String(new Date().getFullYear());
             const draftFields = document.querySelectorAll('.save-target');
             const draftSelect = document.getElementById('recap-draft');
@@ -391,6 +394,7 @@
             let drafts = new Map();
             let activeDraftId = createRecapDraftId();
             let hasUnsavedDraft = false;
+            let syncContext = null;
             let invalidCountField = null;
             let currentTargetId = null;
             let entryOpener = null;
@@ -486,8 +490,12 @@
                 draftSelect.value = activeDraftId;
             }
 
-            function saveState(inputOverrides = {}, collectionShortlist = drafts.get(activeDraftId)?.collectionShortlist ?? null) {
-                const state = { inputs: {}, episodes: [], collectionShortlist };
+            function saveState(
+                inputOverrides = {},
+                collectionShortlist = drafts.get(activeDraftId)?.collectionShortlist ?? null,
+                nextSyncContext = syncContext
+            ) {
+                const state = { inputs: {}, episodes: [], collectionShortlist, syncContext: nextSyncContext };
                 draftFields.forEach(el => state.inputs[el.id] = el.value);
                 Object.assign(state.inputs, inputOverrides);
                 document.querySelectorAll('.episode-entry').forEach((entry) => {
@@ -519,18 +527,26 @@
                 }
             }
 
-            function renderAvatar(avatar) {
+            function getCurrentProfile() {
+                return syncContext?.username && syncContext.username === inputs.username.value.trim() ? syncContext : null;
+            }
+
+            function renderProfile() {
+                const profile = getCurrentProfile();
+                const avatar = profile?.avatar ?? '';
+                inputs.nickname.value = profile?.nickname ?? '';
                 inputs.avatar.hidden = !avatar;
                 if (avatar) inputs.avatar.src = avatar;
                 else inputs.avatar.removeAttribute('src');
             }
 
             function restoreDraft(state) {
+                syncContext = state.syncContext ?? null;
                 draftFields.forEach(el => {
                     el.value = state.inputs[el.id] ?? (el === inputs.year ? currentYear : '');
                 });
                 Object.keys(itemConfig).forEach(renderPick);
-                renderAvatar(inputs.avatarHidden.value);
+                renderProfile();
                 episodesContainer.querySelectorAll('img').forEach(releasePickArtwork);
                 episodesContainer.replaceChildren();
                 state.episodes.forEach(episode => addEpisode(episode));
@@ -582,7 +598,19 @@
             draftSelect.addEventListener('change', () => switchDraft(draftSelect.value));
             document.getElementById('new-draft-btn').addEventListener('click', () => switchDraft(createRecapDraftId(), true));
             document.body.addEventListener('input', (e) => {
-                if (e.target.matches('.save-target')) autosaveDraft();
+                const field = e.target;
+                if (!field.matches('.save-target')) return;
+                if (field === inputs.username || field === inputs.year) {
+                    syncStatus.textContent = '';
+                    if (field === inputs.username) renderProfile();
+                    refreshCounts();
+                } else if (countFields.includes(field)) {
+                    if (syncContext?.countFields.includes(field.id)) {
+                        syncContext = { ...syncContext, countFields: syncContext.countFields.filter(id => id !== field.id) };
+                    }
+                    refreshCounts();
+                }
+                autosaveDraft();
             });
 
             // --- Sync Logic ---
@@ -600,8 +628,11 @@
                     return;
                 }
 
-                const countFields = [inputs.watched, inputs.watching, inputs.total];
                 const previousCounts = countFields.map(field => field.value);
+                const previousSyncContext = syncContext;
+                const matchesRequest = () => draftId === activeDraftId && syncContext === previousSyncContext &&
+                    inputs.username.value.trim() === username && inputs.year.value === year &&
+                    countFields.every((field, index) => field.value === previousCounts[index]);
                 const btnText = syncButton.querySelector('.btn-text');
                 const loader = syncButton.querySelector('.loader');
                 btnText.textContent = "同步中...";
@@ -611,29 +642,30 @@
 
                 try {
                     const recap = await fetchBangumiRecap(username, year, offset => {
-                        if (draftId === activeDraftId) {
+                        if (matchesRequest()) {
                             syncStatus.textContent = `正在扫描看过的动画（已读取 ${offset} 条）...`;
                         }
                     });
                     if (draftId !== activeDraftId) return;
-                    if (inputs.username.value.trim() !== username || inputs.year.value !== year ||
-                        countFields.some((field, index) => field.value !== previousCounts[index])) {
+                    if (!matchesRequest()) {
                         syncStatus.textContent = '同步期间表单已修改，请重新同步';
                         return;
                     }
 
                     const syncedValues = {
-                        [inputs.nickname.id]: recap.nickname,
-                        [inputs.avatarHidden.id]: recap.avatar,
                         [inputs.watched.id]: String(recap.finishedThisYear),
                         [inputs.watching.id]: String(recap.newShowsFinished),
                         [inputs.total.id]: String(recap.totalUpToYear)
                     };
-                    saveState(syncedValues, { username, year, entries: recap.shortlist });
+                    const nextSyncContext = {
+                        username, year, nickname: recap.nickname, avatar: recap.avatar, countFields: RECAP_COUNT_FIELD_IDS
+                    };
+                    saveState(syncedValues, { username, year, entries: recap.shortlist }, nextSyncContext);
+                    syncContext = nextSyncContext;
                     for (const [id, value] of Object.entries(syncedValues)) {
                         document.getElementById(id).value = value;
                     }
-                    renderAvatar(recap.avatar);
+                    renderProfile();
                     refreshCounts();
                     syncStatus.textContent = recap.shortlist.length
                         ? '同步完成！添加动画时可从「我的收藏」中选择。'
@@ -642,7 +674,7 @@
                         renderCollectionShortlist();
                     }
                 } catch (error) {
-                    if (draftId === activeDraftId) syncStatus.textContent = `同步失败：${error.message}`;
+                    if (matchesRequest()) syncStatus.textContent = `同步失败：${error.message}`;
                 } finally {
                     btnText.textContent = "同步数据";
                     loader.classList.add('hidden');
@@ -686,10 +718,22 @@
                 if (countError.textContent !== message) countError.textContent = message;
             }
 
+            function getStaleCountFields() {
+                if (!syncContext || (getCurrentProfile() && syncContext.year === inputs.year.value)) return [];
+                return syncContext.countFields;
+            }
+
             function refreshCounts() {
-                const watching = readCount(inputs.watching);
-                const watched = readCount(inputs.watched);
-                const total = readCount(inputs.total);
+                const staleFields = getStaleCountFields();
+                const staleLabels = countFields.filter(field => staleFields.includes(field.id))
+                    .map(field => field.labels[0].textContent);
+                const message = staleLabels.length ? `${staleLabels.join('、')}与当前账号或年份不匹配，暂不计入图片。` : '';
+                if (staleCountStatus.textContent !== message) staleCountStatus.textContent = message;
+                keepManualCounts.hidden = !staleFields.length;
+                const readCurrentCount = field => staleFields.includes(field.id) ? null : readCount(field);
+                const watching = readCurrentCount(inputs.watching);
+                const watched = readCurrentCount(inputs.watched);
+                const total = readCurrentCount(inputs.total);
                 const rewatched = Number.isSafeInteger(watching) && Number.isSafeInteger(watched) && watched >= watching
                     ? watched - watching
                     : null;
@@ -699,9 +743,14 @@
                 return counts;
             }
 
-            for (const field of [inputs.watching, inputs.watched, inputs.total]) {
-                field.addEventListener('input', refreshCounts);
-            }
+            keepManualCounts.addEventListener('click', () => {
+                const [firstField] = getStaleCountFields();
+                if (!firstField) return;
+                syncContext = { ...syncContext, countFields: [] };
+                refreshCounts();
+                autosaveDraft();
+                document.getElementById(firstField).focus();
+            });
 
             // --- Generate Image Logic ---
             function clearPosterResult() {
@@ -736,14 +785,15 @@
                     return;
                 }
 
+                const profile = getCurrentProfile();
                 const data = {
                     year: inputs.year.value || currentYear,
                     watching: counts.watching ?? '—',
                     watched: counts.watched ?? '—',
                     rewatched: counts.rewatched ?? '—',
                     total: counts.total ?? '—',
-                    nickname: inputs.nickname.value || inputs.username.value,
-                    avatar: inputs.avatarHidden.value,
+                    nickname: profile?.nickname || inputs.username.value.trim(),
+                    avatar: profile?.avatar ?? '',
                     items: {},
                     episodes: []
                 };
