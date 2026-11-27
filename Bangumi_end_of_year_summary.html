@@ -176,8 +176,7 @@
         </footer>
     </div>
 
-    <div id="smart-modal" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title"
-        class="modal hidden" data-html2canvas-ignore>
+    <dialog id="smart-modal" aria-labelledby="entry-modal-title" class="modal" data-html2canvas-ignore>
         <div class="dialog">
             <div class="dialog-header">
                 <h3 id="entry-modal-title">添加条目内容</h3>
@@ -249,10 +248,9 @@
                 </template>
             </div>
         </div>
-    </div>
+    </dialog>
 
-    <div id="summary-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title"
-        class="modal hidden" data-html2canvas-ignore>
+    <dialog id="summary-modal" aria-labelledby="preview-title" class="modal" data-html2canvas-ignore>
         <div class="preview-dialog">
             <header class="preview-header">
                 <h3 id="preview-title">年度小结预览</h3>
@@ -272,7 +270,7 @@
                 <div id="image-wrapper" tabindex="0" role="region" aria-label="小结图片"></div>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <div id="render-stage" aria-hidden="true"></div>
 
@@ -843,7 +841,7 @@
             function closePosterPreview(restoreFocus = false) {
                 posterGeneration?.abort();
                 posterGeneration = null;
-                summaryModal.classList.add('hidden');
+                summaryModal.close();
                 clearPosterResult();
                 if (restoreFocus) generateSummary.focus();
             }
@@ -887,8 +885,8 @@
                 });
 
                 summaryModal.dataset.posterLayout = format.layout;
-                summaryModal.classList.remove('hidden');
                 loader.classList.remove('hidden');
+                summaryModal.showModal();
                 closeSummary.focus();
 
                 let artwork;
@@ -1107,7 +1105,7 @@
                 resetManualArtwork();
                 collectionList.replaceChildren();
                 currentTargetId = null;
-                smartModal.classList.add('hidden');
+                smartModal.close();
                 if (restoreFocus) entryOpener?.focus();
                 entryOpener = null;
             }
@@ -1249,13 +1247,40 @@
             }
 
             document.querySelectorAll('.close-modal-btn').forEach(button => button.addEventListener('click', () => closeEntryModal(true)));
-            smartModal.addEventListener('keydown', event => {
-                if (event.key === 'Escape') closeEntryModal(true);
-            });
             closeSummary.addEventListener('click', () => closePosterPreview(true));
-            summaryModal.addEventListener('keydown', event => {
-                if (event.key === 'Escape') closePosterPreview(true);
+
+            const modalClosers = new Map([[smartModal, closeEntryModal], [summaryModal, closePosterPreview]]);
+            for (const [dialog, close] of modalClosers) {
+                dialog.addEventListener('cancel', event => {
+                    event.preventDefault();
+                    close(true);
+                });
+            }
+
+            document.addEventListener('keydown', event => {
+                if (event.defaultPrevented || event.isComposing || (event.key !== 'Tab' && event.key !== 'Escape')) return;
+                const dialog = document.querySelector('.modal[open]');
+                if (!dialog) return;
+
+                // A filled search input can consume Escape before the dialog receives a cancel event.
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    modalClosers.get(dialog)(true);
+                    return;
+                }
+
+                const controls = [...dialog.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
+                    .filter(control => control.tabIndex >= 0 && !control.matches(':disabled') && control.getClientRects().length);
+                const first = controls[0];
+                const last = controls.at(-1);
+                const active = document.activeElement;
+                const boundary = event.shiftKey ? first : last;
+                if (boundary && (active === boundary || active === dialog || !dialog.contains(active))) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first).focus();
+                }
             });
+
             document.body.addEventListener('click', (e) => {
                 const remove = e.target.closest('[data-remove-pick]');
                 if (remove) {
@@ -1292,8 +1317,8 @@
                     const shortlist = fromCollection ? getCollectionShortlist() : null;
                     const tab = editing ? 'manual' : shortlist?.entries.length ? 'collection' : 'search';
                     selectEntryTab(tab);
-                    smartModal.classList.remove('hidden');
                     const focusTarget = { manual: manualName, collection: collectionTab, search: nameSearch.input }[tab];
+                    smartModal.showModal();
                     focusTarget.focus();
                 }
             });
