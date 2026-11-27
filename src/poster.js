@@ -114,7 +114,8 @@ async function renderPosterPNG(stage, format, signal) {
     for (const scale of scales) {
         if (signal.aborted) return null;
         const pixelWidth = Math.floor(width * scale);
-        const pixelHeight = Math.floor(height * scale);
+        // The rounded CSS viewport can extend past the paper by a few device pixels.
+        const pixelHeight = Math.floor(contentHeight * scale);
         if (!pixelWidth || !pixelHeight) break;
 
         const canvas = document.createElement('canvas');
