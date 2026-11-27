@@ -1,5 +1,7 @@
 const POSTER_ARTWORK_TIMEOUT_MS = 5000;
 const POSTER_ARTWORK_PLACEHOLDER = '<span class="poster-placeholder" aria-hidden="true"></span>';
+const TALL_POSTER_MAX_EDGE = 32767;
+const TALL_POSTER_PIXEL_BUDGET = 32_000_000;
 const POSTER_FORMATS = new Map([
     ['full', { layout: 'full', width: 900, scale: 3 }],
     ['4k', { layout: 'landscape', width: 1280, height: 720, scale: 3 }]
@@ -94,6 +96,61 @@ function encodePosterPNG(canvas) {
             else reject(new Error('无法生成 PNG 文件'));
         }, 'image/png');
     });
+}
+
+async function renderPosterPNG(stage, format, signal) {
+    if (typeof html2canvas !== 'function') throw new Error('无法加载图片生成器');
+    const { width, height: fixedHeight, scale: requestedScale } = format;
+    const contentHeight = fixedHeight ?? stage.getBoundingClientRect().height;
+    const height = Math.ceil(contentHeight);
+    // Bound tall canvases before allocating them, then halve the pixel area on each retry.
+    const firstScale = fixedHeight ? requestedScale : Math.min(
+        requestedScale, TALL_POSTER_MAX_EDGE / Math.max(width, height),
+        Math.sqrt(TALL_POSTER_PIXEL_BUDGET / (width * height))
+    );
+    const scales = fixedHeight ? [firstScale] : [firstScale, firstScale / Math.SQRT2, firstScale / 2, firstScale / (2 * Math.SQRT2)];
+    let failure = new Error('图片尺寸超出此浏览器可处理的范围');
+
+    for (const scale of scales) {
+        if (signal.aborted) return null;
+        const pixelWidth = Math.floor(width * scale);
+        const pixelHeight = Math.floor(height * scale);
+        if (!pixelWidth || !pixelHeight) break;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+        try {
+            await html2canvas(stage, {
+                canvas,
+                useCORS: true,
+                imageTimeout: POSTER_ARTWORK_TIMEOUT_MS,
+                scale,
+                backgroundColor: null,
+                width,
+                height,
+                windowWidth: width,
+                windowHeight: fixedHeight ? undefined : height
+            });
+            if (signal.aborted) return null;
+            const pixels = canvas.getContext('2d');
+            // The poster background is opaque at both ends. A browser can otherwise encode a blank canvas.
+            const bottom = Math.min(pixelHeight - 1, Math.floor((contentHeight - 2) * scale));
+            if (!pixels?.getImageData(0, 0, 1, 1).data[3] || !pixels.getImageData(0, bottom, 1, 1).data[3]) {
+                throw new Error('图片绘制不完整');
+            }
+            const png = await encodePosterPNG(canvas);
+            if (signal.aborted) return null;
+            return { png, width: pixelWidth, height: pixelHeight, reduced: scale < requestedScale };
+        } catch (error) {
+            failure = error;
+        } finally {
+            canvas.width = 1;
+            canvas.height = 1;
+        }
+    }
+    if (signal.aborted) return null;
+    throw failure;
 }
 
 function getTemplateHTML(data, layout = 'full') {

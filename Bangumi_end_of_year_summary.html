@@ -909,36 +909,31 @@
                 closeSummary.focus();
 
                 let artwork;
+                let poster;
                 try {
                     renderStage.style.width = `${format.width}px`;
                     renderStage.style.setProperty('--poster-height', `${format.height ?? 0}px`);
                     renderStage.innerHTML = getTemplateHTML(data, format.layout);
-                    const fit = format.height ? fitWidePoster(renderStage.firstElementChild, format.height) : null;
+                    poster = renderStage.firstElementChild;
+                    const fit = format.height ? fitWidePoster(poster, format.height) : null;
                     artwork = await preparePosterArtwork(renderStage, generation.signal);
                     if (posterGeneration !== generation) return;
                     await new Promise(resolve => setTimeout(resolve, 800));
                     if (posterGeneration !== generation) return;
-                    const canvas = await html2canvas(renderStage, {
-                        useCORS: true,
-                        imageTimeout: POSTER_ARTWORK_TIMEOUT_MS,
-                        scale: format.scale,
-                        backgroundColor: null,
-                        width: format.width,
-                        height: format.height,
-                        windowWidth: format.width
-                    });
-                    if (posterGeneration !== generation) return;
-                    const png = await encodePosterPNG(canvas);
-                    if (posterGeneration !== generation) return;
-                    posterURL = URL.createObjectURL(png);
+                    const result = await renderPosterPNG(renderStage, format, generation.signal);
+                    if (!result || posterGeneration !== generation) return;
+                    posterURL = URL.createObjectURL(result.png);
                     const img = new Image();
                     img.src = posterURL;
                     img.alt = 'Bangumi 年度小结预览';
                     imageWrapper.appendChild(img);
                     downloadSummary.href = posterURL;
                     downloadSummary.download = filename;
-                    posterDimensions.textContent = `${canvas.width} × ${canvas.height} px`;
+                    posterDimensions.textContent = `${result.width} × ${result.height} px`;
                     const notices = [];
+                    if (result.reduced) {
+                        notices.push('长图分辨率已调低，所有条目仍保留。');
+                    }
                     if (fit?.shortened || fit?.omitted) {
                         const changes = [];
                         if (fit.shortened) changes.push(`缩短了 ${fit.shortened} 个标题`);
@@ -962,6 +957,7 @@
                         : '生成失败。关闭后可重试。';
                 } finally {
                     artwork?.release();
+                    if (poster && renderStage.firstElementChild === poster) renderStage.replaceChildren();
                 }
             });
 
