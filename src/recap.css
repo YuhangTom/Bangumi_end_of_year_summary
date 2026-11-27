@@ -429,6 +429,26 @@ body:has(.modal[open]) { overflow: hidden; }
 
 .dialog-body { padding: 0 18px 18px; }
 
+#rank-swap-options {
+    display: grid;
+    gap: 8px;
+    padding-top: 14px;
+}
+
+.rank-swap-option {
+    display: grid;
+    justify-content: stretch;
+    gap: 2px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.rank-swap-option span:last-child {
+    color: var(--muted);
+    font-weight: 400;
+}
+
 .entry-tabs {
     display: flex;
     flex-wrap: wrap;

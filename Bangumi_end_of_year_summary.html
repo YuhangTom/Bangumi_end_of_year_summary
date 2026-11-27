@@ -96,6 +96,7 @@
                     <div id="rank-end-2" class="manual-container"></div>
                     <div id="rank-end-3" class="manual-container"></div>
                 </div>
+                <p id="rank-swap-status" class="sr-only" role="status"></p>
             </section>
 
             <section class="editor-section">
@@ -250,6 +251,16 @@
         </div>
     </dialog>
 
+    <dialog id="rank-swap-modal" aria-labelledby="rank-swap-title" class="modal" data-html2canvas-ignore>
+        <div class="dialog">
+            <div class="dialog-header">
+                <h3 id="rank-swap-title">选择换位奖项</h3>
+                <button id="close-rank-swap" type="button" aria-label="关闭换位" class="close-button">&times;</button>
+            </div>
+            <div id="rank-swap-options" class="dialog-body"></div>
+        </div>
+    </dialog>
+
     <dialog id="summary-modal" aria-labelledby="preview-title" class="modal" data-html2canvas-ignore>
         <div class="preview-dialog">
             <header class="preview-header">
@@ -311,6 +322,7 @@
                 'staff-seiyuu-male': { label: '男性声优', type: 'person' },
                 'music-artist': { label: '歌手', type: 'person' },
             };
+            const rankedAnimeIds = Object.keys(itemConfig).filter(id => id.startsWith('rank-'));
 
             function pickEditorHTML(id, { label, type, subjectType, episode = false }) {
                 const subject = subjectType ? ` data-subject-type="${subjectType}"` : '';
@@ -330,6 +342,7 @@
                         <p id="pick-title-${id}" class="title-text"></p>
                         <div class="pick-actions">
                             <button type="button" class="manual-trigger text-button" ${trigger} aria-label="编辑 ${label}">编辑</button>
+                            ${rankedAnimeIds.includes(id) ? `<button type="button" class="text-button" data-swap-pick="${id}" aria-label="换位 ${label}">换位</button>` : ''}
                             ${episode ? '' : `<button type="button" class="text-button error" data-remove-pick="${id}" aria-label="移除 ${label}">移除</button>`}
                         </div>
                     </div>
@@ -372,6 +385,9 @@
             const posterExportStatus = document.getElementById('poster-export-status');
             const posterGenerationError = document.getElementById('poster-generation-error');
             const smartModal = document.getElementById('smart-modal');
+            const rankSwapModal = document.getElementById('rank-swap-modal');
+            const rankSwapOptions = document.getElementById('rank-swap-options');
+            const rankSwapStatus = document.getElementById('rank-swap-status');
             const resultContainer = document.getElementById('result-container');
             const imageWrapper = document.getElementById('image-wrapper');
             const loader = document.getElementById('generation-loader');
@@ -410,6 +426,7 @@
             let invalidCountField = null;
             let currentTargetId = null;
             let entryOpener = null;
+            let rankSwapOpener = null;
             let currentApiType = 'subject';
             let currentSubjectType = null;
             let posterGeneration = null;
@@ -453,15 +470,21 @@
                 }).catch(() => {});
             }
 
+            function readPick(id) {
+                return {
+                    name: document.getElementById(`data-name-${id}`).value,
+                    img: document.getElementById(`data-img-${id}`).value
+                };
+            }
+
             function renderPick(id) {
                 const cover = document.getElementById(`pick-cover-${id}`);
                 if (!cover) return;
 
-                const name = document.getElementById(`data-name-${id}`).value;
-                const reference = document.getElementById(`data-img-${id}`).value;
-                const filled = Boolean(name || reference);
+                const { name, img } = readPick(id);
+                const filled = Boolean(name || img);
 
-                updatePickArtwork(id, reference);
+                updatePickArtwork(id, img);
                 document.getElementById(`pick-add-icon-${id}`).classList.toggle('hidden', filled);
                 document.getElementById(`pick-no-cover-${id}`).classList.toggle('hidden', !filled);
                 document.getElementById(`pick-title-${id}`).textContent = name || '未命名条目';
@@ -587,12 +610,14 @@
                 activeDraftId = id;
                 drafts.set(id, state);
                 closeEntryModal();
+                closeRankSwap();
                 closePosterPreview();
                 restoreDraft(state);
                 renderDraftOptions();
                 draftStatus.textContent = message;
                 syncStatus.textContent = '';
                 backupStatus.textContent = '';
+                rankSwapStatus.textContent = '';
             }
 
             function switchDraft(id, create = false) {
@@ -875,13 +900,7 @@
                 posterGeneration = generation;
                 clearPosterResult();
                 Object.entries(itemConfig).forEach(([id, config]) => {
-                    const nameEl = document.getElementById(`data-name-${id}`);
-                    const imgEl = document.getElementById(`data-img-${id}`);
-                    data.items[id] = {
-                        name: nameEl?.value ?? '',
-                        img: imgEl?.value ?? '',
-                        label: config.label
-                    };
+                    data.items[id] = { ...readPick(id), label: config.label };
                 });
 
                 summaryModal.dataset.posterLayout = format.layout;
@@ -951,8 +970,7 @@
                     const id = entry.id.split('-')[1];
                     const animeId = `ep-anime-${id}`;
                     return {
-                        name: document.getElementById(`data-name-${animeId}`).value,
-                        img: document.getElementById(`data-img-${animeId}`).value,
+                        ...readPick(animeId),
                         number: document.getElementById(`ep-number-${id}`).value
                     };
                 });
@@ -1246,10 +1264,50 @@
                 closeEntryModal(true);
             }
 
+            function closeRankSwap(restoreFocus = false) {
+                rankSwapModal.close();
+                if (restoreFocus) rankSwapOpener?.focus();
+                rankSwapOpener = null;
+            }
+
+            function openRankSwap(opener) {
+                rankSwapOpener = opener;
+                const source = opener.dataset.swapPick;
+                rankSwapStatus.textContent = '';
+                const options = rankedAnimeIds.filter(id => id !== source).map(id => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'button rank-swap-option';
+                    const rank = document.createElement('span');
+                    rank.textContent = itemConfig[id].label;
+                    const title = document.createElement('span');
+                    const { name, img } = readPick(id);
+                    title.textContent = name || (img ? '未命名条目' : '空位');
+                    button.append(rank, title);
+                    button.addEventListener('click', () => {
+                        const from = readPick(source);
+                        const to = readPick(id);
+                        setPick(source, to.name, to.img);
+                        setPick(id, from.name, from.img);
+                        autosaveDraft();
+                        closeRankSwap();
+                        document.getElementById(`pick-cover-${id}`).focus();
+                        rankSwapStatus.textContent = `已将条目移至 ${itemConfig[id].label}。`;
+                    });
+                    return button;
+                });
+                rankSwapOptions.replaceChildren(...options);
+                rankSwapModal.showModal();
+                options[0].focus();
+            }
+
             document.querySelectorAll('.close-modal-btn').forEach(button => button.addEventListener('click', () => closeEntryModal(true)));
             closeSummary.addEventListener('click', () => closePosterPreview(true));
+            document.getElementById('close-rank-swap').addEventListener('click', () => closeRankSwap(true));
 
-            const modalClosers = new Map([[smartModal, closeEntryModal], [summaryModal, closePosterPreview]]);
+            const modalClosers = new Map([
+                [smartModal, closeEntryModal], [rankSwapModal, closeRankSwap], [summaryModal, closePosterPreview]
+            ]);
             for (const [dialog, close] of modalClosers) {
                 dialog.addEventListener('cancel', event => {
                     event.preventDefault();
@@ -1282,6 +1340,12 @@
             });
 
             document.body.addEventListener('click', (e) => {
+                const swap = e.target.closest('[data-swap-pick]');
+                if (swap) {
+                    openRankSwap(swap);
+                    return;
+                }
+
                 const remove = e.target.closest('[data-remove-pick]');
                 if (remove) {
                     const id = remove.dataset.removePick;
@@ -1301,8 +1365,8 @@
                     const searchLabel = { 2: '动画', 3: '音乐' }[currentSubjectType] ?? BANGUMI_ENTRY_TYPES[currentApiType].label;
                     nameSearch.input.placeholder = `输入${searchLabel}名称`;
                     linkLookup.input.placeholder = `粘贴 Bangumi ${searchLabel}链接或输入数字 ID`;
-                    manualName.value = document.getElementById(`data-name-${currentTargetId}`).value;
-                    const artwork = document.getElementById(`data-img-${currentTargetId}`).value;
+                    const { name, img: artwork } = readPick(currentTargetId);
+                    manualName.value = name;
                     resetManualArtwork();
                     manualImage.value = artwork;
                     if (isLocalArtwork(artwork)) {
