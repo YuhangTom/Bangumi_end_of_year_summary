@@ -92,7 +92,7 @@
                 <p id="count-error" class="note error" role="alert"></p>
                 <p id="stale-count-status" class="note" role="status"></p>
                 <button id="keep-manual-counts" type="button" class="text-button" hidden>保留为手动数据</button>
-                <p class="note">同步仅统计可见的「看过」收藏，按收藏更新时间估算，数字可手动调整。</p>
+                <p class="note">看番数按可见「看过」收藏的更新时间估算，可手动调整。</p>
                 <p id="sync-status" class="note" role="status"></p>
             </section>
 
@@ -179,6 +179,10 @@
             <div class="page-width">
                 <small lang="en">Designed by Konico</small>
                 <div class="export-controls">
+                    <label class="export-rating-option">
+                        <input id="poster-ratings" type="checkbox" checked disabled>
+                        <span id="poster-rating-label">同步后显示评分</span>
+                    </label>
                     <label for="poster-format" class="sr-only">图片尺寸</label>
                     <select id="poster-format" class="field">
                         <option value="full">竖版长图</option>
@@ -424,6 +428,8 @@
             const summaryModal = document.getElementById('summary-modal');
             const generateSummary = document.getElementById('generate-summary');
             const posterFormatSelect = document.getElementById('poster-format');
+            const posterRatings = document.getElementById('poster-ratings');
+            const posterRatingLabel = document.getElementById('poster-rating-label');
             const closeSummary = document.getElementById('close-result-modal');
             const downloadSummary = document.getElementById('download-summary');
             const posterDimensions = document.getElementById('poster-dimensions');
@@ -686,6 +692,13 @@
                 return syncContext?.username && syncContext.username === inputs.username.value.trim() ? syncContext : null;
             }
 
+            function refreshRatingOption() {
+                const counts = getCurrentProfile()?.allTimeRatingCounts;
+                const available = counts?.some(count => count > 0);
+                posterRatings.disabled = !available;
+                posterRatingLabel.textContent = available ? '包含评分分布' : counts ? '暂无评分数据' : '同步后显示评分';
+            }
+
             function renderProfile() {
                 const profile = getCurrentProfile();
                 const avatar = profile?.avatar ?? '';
@@ -708,6 +721,8 @@
                 updateEpisodeOrder();
                 showCountError(null);
                 refreshCounts();
+                posterRatings.checked = posterRatings.defaultChecked;
+                refreshRatingOption();
             }
 
             function loadInitialDraft() {
@@ -971,7 +986,10 @@
                 if (!field.matches('.save-target')) return;
                 if (field === inputs.username || field === inputs.year) {
                     syncStatus.textContent = '';
-                    if (field === inputs.username) renderProfile();
+                    if (field === inputs.username) {
+                        renderProfile();
+                        refreshRatingOption();
+                    }
                     refreshCounts();
                 } else if (countFields.includes(field)) {
                     if (syncContext?.countFields.includes(field.id)) {
@@ -1028,7 +1046,8 @@
                             [inputs.total.id]: String(recap.totalUpToYear)
                         };
                         const nextSyncContext = {
-                            username, year, nickname: recap.nickname, avatar: recap.avatar, countFields: RECAP_COUNT_FIELD_IDS
+                            username, year, nickname: recap.nickname, avatar: recap.avatar,
+                            countFields: RECAP_COUNT_FIELD_IDS, allTimeRatingCounts: recap.allTimeRatingCounts
                         };
                         saveState(syncedValues, { username, year, entries: recap.shortlist }, nextSyncContext);
                         syncContext = nextSyncContext;
@@ -1037,6 +1056,7 @@
                         }
                         renderProfile();
                         refreshCounts();
+                        refreshRatingOption();
                         syncStatus.textContent = recap.shortlist.length
                             ? '同步完成！添加动画时可从「我的收藏」中选择。'
                             : '同步完成！';
@@ -1159,10 +1179,8 @@
                 const profile = getCurrentProfile();
                 const data = {
                     year: inputs.year.value || currentYear,
-                    watching: counts.watching ?? '—',
-                    watched: counts.watched ?? '—',
-                    rewatched: counts.rewatched ?? '—',
-                    total: counts.total ?? '—',
+                    ...counts,
+                    allTimeRatingCounts: posterRatings.checked ? profile?.allTimeRatingCounts : null,
                     nickname: profile?.nickname || inputs.username.value.trim(),
                     avatar: profile?.avatar ?? '',
                     items: {},

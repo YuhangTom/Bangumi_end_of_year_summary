@@ -373,6 +373,17 @@ button:disabled { cursor: wait; opacity: .65; }
 
 .export-controls select { width: auto; }
 
+.export-rating-option {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 36px;
+    font-size: .875rem;
+    white-space: nowrap;
+}
+
+.export-rating-option input { accent-color: var(--accent); }
+
 .loader {
     display: inline-block;
     width: 16px;
@@ -686,6 +697,12 @@ body:has(.modal[open]) { overflow: hidden; }
     .tab-btn { padding-inline: 8px; }
 }
 
+@media (max-width: 360px) {
+    .export-controls { flex-wrap: wrap; }
+
+    .export-rating-option { flex-basis: 100%; }
+}
+
 #render-stage {
     position: absolute;
     top: 0;
@@ -756,20 +773,40 @@ body:has(.modal[open]) { overflow: hidden; }
     object-fit: cover;
 }
 
-.poster-counts {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    margin: 0;
-    padding: 12px 0;
+.poster-stats {
+    padding: 10px 0;
     border-block: 1px solid var(--poster-rule);
+    font-variant-numeric: tabular-nums;
 }
 
-.poster-counts > div {
-    padding: 0 12px;
+.poster-stats:has(.poster-ratings) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 22px;
+}
+
+.poster-counts {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+}
+
+.poster-annual {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: center;
+    padding-right: 14px;
+}
+
+.poster-count {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    margin: 0;
+    padding: 0 8px;
     text-align: center;
 }
 
-.poster-counts > div + div { border-left: 1px solid var(--poster-rule); }
+.poster-total { border-left: 1px solid var(--poster-rule); }
 
 .poster-counts dt, .poster-label {
     color: var(--muted);
@@ -777,13 +814,91 @@ body:has(.modal[open]) { overflow: hidden; }
     font-weight: 650;
 }
 
-.poster-counts dd {
+.poster-count dd {
     margin: 0;
     color: var(--accent);
     font-size: 30px;
     font-weight: 700;
     line-height: 1.2;
     overflow-wrap: anywhere;
+}
+
+.poster-split-track {
+    height: 8px;
+    margin-bottom: 5px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--brand);
+}
+
+.poster-split-track span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+}
+
+.poster-split-counts {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    margin: 0;
+}
+
+.poster-split-counts > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 5px;
+    min-width: 0;
+}
+
+.poster-split-counts dd {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.poster-ratings {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    margin: 0;
+}
+
+.poster-ratings figcaption {
+    margin-bottom: 3px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.poster-rating-score { color: var(--muted); }
+
+.poster-rating-bars {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.15;
+}
+
+.poster-rating-track {
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    height: 24px;
+    margin: 2px 0;
+    border-bottom: 1px solid var(--poster-rule);
+}
+
+.poster-rating-track > span {
+    width: 57%;
+    background: var(--accent);
 }
 
 .poster-section { margin-top: 26px; }
@@ -908,11 +1023,9 @@ body:has(.modal[open]) { overflow: hidden; }
     margin-bottom: 3px;
 }
 
-.poster--landscape .poster-counts { padding: 6px 0; }
+.poster--landscape .poster-stats { padding: 6px 0; }
 
-.poster--landscape .poster-counts > div { padding: 0 4px; }
-
-.poster--landscape .poster-counts dd { font-size: 23px; }
+.poster--landscape .poster-count dd { font-size: 23px; }
 
 .poster--landscape .poster-sections { padding-bottom: 9px; }
 
@@ -973,6 +1086,11 @@ body:has(.modal[open]) { overflow: hidden; }
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: center;
     gap: 24px;
+}
+
+.poster--landscape .poster-intro:has(.poster-ratings) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.15fr);
+    gap: 16px;
 }
 
 .poster--landscape .poster-edition {

@@ -131,6 +131,7 @@ async function fetchBangumiRecap(username, year, onPage) {
     const pageSize = 50;
     const seen = new Set();
     const anime = [];
+    const allTimeRatingCounts = Array(10).fill(0);
     let total;
     let finishedThisYear = 0;
     let newShowsFinished = 0;
@@ -163,6 +164,8 @@ async function fetchBangumiRecap(username, year, onPage) {
             }
             seen.add(item.subject_id);
 
+            const rate = Number.isInteger(item.rate) && item.rate >= 1 && item.rate <= 10 ? item.rate : 0;
+            if (rate) allTimeRatingCounts[rate - 1]++;
             const updatedYear = item.updated_at.slice(0, 4);
             if (updatedYear <= year) totalUpToYear++;
             if (updatedYear === year) {
@@ -171,7 +174,6 @@ async function fetchBangumiRecap(username, year, onPage) {
                 if (typeof subject?.date === 'string' && subject.date.slice(0, 4) === year) newShowsFinished++;
                 const name = [subject?.name, subject?.name_cn].find(value => typeof value === 'string' && value.trim());
                 if (name) {
-                    const rate = Number.isInteger(item.rate) && item.rate >= 1 && item.rate <= 10 ? item.rate : 0;
                     anime.push({ id: item.subject_id, name: name.trim(), img: bangumiCover(subject.images), rate, updatedAt });
                 }
             }
@@ -184,6 +186,7 @@ async function fetchBangumiRecap(username, year, onPage) {
         finishedThisYear,
         newShowsFinished,
         totalUpToYear,
+        allTimeRatingCounts,
         shortlist: anime
             .sort((left, right) => right.rate - left.rate || right.updatedAt - left.updatedAt || left.id - right.id)
             .slice(0, BANGUMI_SHORTLIST_LIMIT)

@@ -56,7 +56,9 @@ async function readRecapBackup(file) {
             !backup.draft.episodes.every(episode => [episode?.name, episode?.img, episode?.number].every(isString)) ||
             (backup.draft.collectionShortlist !== null &&
                 (!draft.collectionShortlist || draft.collectionShortlist.entries.length !== backup.draft.collectionShortlist.entries.length)) ||
-            (backup.draft.syncContext !== null && !draft.syncContext)) {
+            (backup.draft.syncContext !== null && !draft.syncContext) ||
+            (backup.draft.syncContext && Object.hasOwn(backup.draft.syncContext, 'allTimeRatingCounts') &&
+                !draft.syncContext?.allTimeRatingCounts)) {
             throw new Error('Invalid draft');
         }
 

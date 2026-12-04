@@ -28,7 +28,15 @@ function readRecapSyncContext(state, shortlist) {
             typeof context.nickname !== 'string' || typeof context.avatar !== 'string' || !Array.isArray(context.countFields)) {
             return null;
         }
-        return { ...context, countFields: RECAP_COUNT_FIELD_IDS.filter(id => context.countFields.includes(id)) };
+        const { username, year, nickname, avatar, countFields, allTimeRatingCounts } = context;
+        const hasValidRatingCounts = Array.isArray(allTimeRatingCounts) && allTimeRatingCounts.length === 10 &&
+            allTimeRatingCounts.every(count => Number.isSafeInteger(count) && count >= 0) &&
+            Number.isSafeInteger(allTimeRatingCounts.reduce((total, count) => total + count, 0));
+        return {
+            username, year, nickname, avatar,
+            countFields: RECAP_COUNT_FIELD_IDS.filter(id => countFields.includes(id)),
+            ...(hasValidRatingCounts ? { allTimeRatingCounts } : {})
+        };
     }
 
     const inputs = state.inputs;

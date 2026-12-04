@@ -154,6 +154,25 @@ async function renderPosterPNG(stage, format, signal) {
     throw failure;
 }
 
+function getPosterRatingsHTML(counts) {
+    if (!counts?.some(count => count > 0)) return '';
+    const max = Math.max(...counts);
+    return `
+        <figure class="poster-ratings">
+            <figcaption>全部评分分布</figcaption>
+            <ol class="poster-rating-bars" aria-label="各分数的动画数量">
+                ${counts.map((count, index) => `
+                    <li>
+                        <span>${count}</span>
+                        <span class="poster-rating-track" aria-hidden="true">
+                            <span style="height: ${100 * count / max}%"></span>
+                        </span>
+                        <span class="poster-rating-score">${index + 1}<span class="sr-only"> 分</span></span>
+                    </li>`).join('')}
+            </ol>
+        </figure>`;
+}
+
 function getTemplateHTML(data, layout = 'full') {
     const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
     const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
@@ -228,9 +247,11 @@ function getTemplateHTML(data, layout = 'full') {
     const episodes = data.episodes
         .filter(episode => episode.name?.trim() || episode.img?.trim() || episode.number)
         .map(episodeCard);
-    const counts = [
-        ['追番', data.watching], ['补番', data.rewatched], ['看番', data.watched], ['累计', data.total]
-    ];
+    const count = value => escapeHTML(value ?? '—');
+    const annualBar = data.watched > 0 && Number.isSafeInteger(data.rewatched) ? `
+        <div class="poster-split-track" aria-hidden="true">
+            <span style="width: ${100 * data.watching / data.watched}%"></span>
+        </div>` : '';
     const episodeColumns = layout === 'landscape' ? 4 : 5;
     const episodeGrid = `${grid(episodes, episodeColumns)}
         <div class="poster-card poster-episode-empty"${episodes.length ? ' hidden' : ''}>—</div>`;
@@ -254,11 +275,22 @@ function getTemplateHTML(data, layout = 'full') {
                         ${data.nickname?.trim() ? `<p class="title-text">@${escapeHTML(data.nickname)}</p>` : ''}
                     </div>` : ''}
                 </header>
-                <dl class="poster-counts">
-                    ${counts.map(([label, value]) => `
-                        <div><dt>${label}</dt><dd>${escapeHTML(value)}</dd></div>
-                    `).join('')}
-                </dl>
+                <div class="poster-stats">
+                    <div class="poster-counts">
+                        <div class="poster-annual">
+                            <dl class="poster-count"><dt>看番</dt><dd>${count(data.watched)}</dd></dl>
+                            <div class="poster-split">
+                                ${annualBar}
+                                <dl class="poster-split-counts">
+                                    <div><dt>追番</dt><dd>${count(data.watching)}</dd></div>
+                                    <div><dt>补番</dt><dd>${count(data.rewatched)}</dd></div>
+                                </dl>
+                            </div>
+                        </div>
+                        <dl class="poster-count poster-total"><dt>累计</dt><dd>${count(data.total)}</dd></dl>
+                    </div>
+                    ${getPosterRatingsHTML(data.allTimeRatingCounts)}
+                </div>
             </div>
             <div class="poster-sections">
                 <div class="poster-lane">${awards}</div>
