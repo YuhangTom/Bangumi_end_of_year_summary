@@ -152,7 +152,7 @@ button:disabled { cursor: wait; opacity: .65; }
 
 .pick-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
-.rank-option {
+.section-switch {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -161,7 +161,7 @@ button:disabled { cursor: wait; opacity: .65; }
     cursor: pointer;
 }
 
-.rank-option input {
+.section-switch input {
     appearance: none;
     width: 36px;
     height: 21px;
@@ -173,7 +173,7 @@ button:disabled { cursor: wait; opacity: .65; }
     cursor: inherit;
 }
 
-.rank-option input::before {
+.section-switch input::before {
     content: "";
     display: block;
     width: 15px;
@@ -182,18 +182,36 @@ button:disabled { cursor: wait; opacity: .65; }
     background: var(--surface);
 }
 
-.rank-option input:checked { background: var(--accent); }
-.rank-option input:checked::before { margin-left: auto; }
+.section-switch input:checked { background: var(--accent); }
+.section-switch input:checked::before { margin-left: auto; }
 
 @media (forced-colors: active) {
-    .rank-option input { appearance: auto; }
-    .rank-option input::before { display: none; }
+    .section-switch input { appearance: auto; }
+    .section-switch input::before { display: none; }
 }
 
 .pick-pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
+
+#cp-joint:not([hidden]) + .pick-pair { margin-top: 8px; }
+
+#cp-joint:not([hidden]) + .pick-pair .pick-cover {
+    min-height: 42px;
+    height: auto;
+    overflow-wrap: anywhere;
+}
+
+#cp-joint:not([hidden]) + .pick-pair .pick-placeholder {
+    flex-direction: row;
+    gap: 3px;
+}
+
+#cp-joint .pick-add-icon,
+#cp-joint:not([hidden]) + .pick-pair .pick-add-icon { font-size: .875rem; }
+
+.pick-pair .pick-actions { column-gap: 8px; }
 
 .music-group + .music-group { margin-top: 18px; }
 

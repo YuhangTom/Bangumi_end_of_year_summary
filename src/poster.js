@@ -208,6 +208,7 @@ function getTemplateHTML(data, layout = 'full') {
     const characterPair = members => {
         const names = members.map(member => member.name?.trim());
         const pairName = names.some(Boolean) ? names.map(name => name || '—').join(' × ') : '';
+        if (data.useJoint) return itemCard({ name: pairName, img: data.items['cp-joint']?.img }, 'CP');
         return `
         <div class="poster-card">
             ${cardLabel('CP')}

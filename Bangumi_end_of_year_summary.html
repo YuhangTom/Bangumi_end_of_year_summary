@@ -99,7 +99,7 @@
             <section class="editor-section">
                 <div class="section-heading">
                     <h2>年度动画</h2>
-                    <label class="rank-option">
+                    <label class="section-switch">
                         按播出时间另选第一
                         <input id="split-anime-rank" type="checkbox" role="switch" aria-controls="anime-ranks">
                     </label>
@@ -114,13 +114,20 @@
             </section>
 
             <section class="editor-section">
-                <h2 class="section-heading">年度角色</h2>
+                <div class="section-heading">
+                    <h2>年度角色</h2>
+                    <label class="section-switch">
+                        CP 使用合照
+                        <input id="use-cp-joint" type="checkbox" role="switch" aria-controls="cp-picks">
+                    </label>
+                </div>
                 <div class="pick-grid">
                     <div id="char-female" class="manual-container"></div>
                     <div id="char-male" class="manual-container"></div>
                     <div id="char-other" class="manual-container"></div>
-                    <div>
+                    <div id="cp-picks">
                         <span class="field-label">CP</span>
+                        <div id="cp-joint" class="manual-container" data-label-hidden="true" hidden></div>
                         <div class="pick-pair">
                             <div id="cp-1" class="manual-container" data-label-hidden="true"></div>
                             <div id="cp-2" class="manual-container" data-label-hidden="true"></div>
@@ -348,6 +355,9 @@
         document.addEventListener('DOMContentLoaded', () => {
             const splitAnimeRank = document.getElementById('split-anime-rank');
             const animeRanks = document.getElementById('anime-ranks');
+            const useJoint = document.getElementById('use-cp-joint');
+            const jointPick = document.getElementById('cp-joint');
+            const cpMembers = ['cp-1', 'cp-2'];
             const itemConfig = {
                 'rank-air-1': { label: '年度排名1 (播出)', type: 'subject', subjectType: 2 },
                 'rank-end-1': { label: '年度排名1', type: 'subject', subjectType: 2 },
@@ -358,6 +368,7 @@
                 'char-other': { label: '其他', type: 'character' },
                 'cp-1': { label: 'CP 1', type: 'character' },
                 'cp-2': { label: 'CP 2', type: 'character' },
+                'cp-joint': { label: 'CP 合照', type: 'artwork' },
 
                 // Music Expanded
                 'music-op-1': { label: 'OP 1', type: 'subject', subjectType: 3 },
@@ -395,7 +406,7 @@
                             <img id="img-${id}" alt="">
                         </span>
                         <span id="placeholder-${id}" class="pick-placeholder">
-                            <span id="pick-add-icon-${id}" class="pick-add-icon" aria-hidden="true">+</span>
+                            <span id="pick-add-icon-${id}" class="pick-add-icon" aria-hidden="true">${type === 'artwork' ? '+ 合照' : '+'}</span>
                             <span id="pick-no-cover-${id}" class="hidden">无封面</span>
                         </span>
                     </button>
@@ -491,6 +502,8 @@
             const manualForm = document.getElementById('tab-manual');
             const manualName = document.getElementById('manual-name');
             const manualImage = document.getElementById('manual-image-url');
+            const manualImageLabel = document.querySelector('label[for="manual-image-url"]');
+            const entryTabs = smartModal.querySelector('.entry-tabs');
             const manualFile = document.getElementById('manual-artwork-file');
             const manualPreview = document.getElementById('manual-artwork-preview');
             const manualArtworkStatus = document.getElementById('manual-artwork-status');
@@ -564,17 +577,24 @@
                 if (!cover) return;
 
                 const { name, img } = readPick(id);
-                const filled = Boolean(name || img);
+                const memberNameOnly = useJoint.checked && cpMembers.includes(id);
+                const imageOnly = id === jointPick.id;
+                const filled = imageOnly ? Boolean(img) : Boolean(name || img);
 
-                updatePickArtwork(id, cover.parentElement.hidden ? '' : img);
+                updatePickArtwork(id, cover.parentElement.hidden || memberNameOnly ? '' : img);
                 document.getElementById(`pick-add-icon-${id}`).classList.toggle('hidden', filled);
-                document.getElementById(`pick-no-cover-${id}`).classList.toggle('hidden', !filled);
-                document.getElementById(`pick-title-${id}`).textContent = name || '未命名条目';
+                const placeholder = document.getElementById(`pick-no-cover-${id}`);
+                placeholder.classList.toggle('hidden', !filled && !memberNameOnly);
+                placeholder.textContent = memberNameOnly ? name || `角色 ${id.at(-1)}` : '无封面';
+                const title = document.getElementById(`pick-title-${id}`);
+                title.hidden = imageOnly || memberNameOnly;
+                title.textContent = name || '未命名条目';
                 document.getElementById(`pick-details-${id}`).classList.toggle('hidden', !filled);
                 const label = pickLabel(id);
                 const heading = document.getElementById(id)?.querySelector('.field-label');
                 if (heading) heading.textContent = label;
-                cover.setAttribute('aria-label', filled ? `打开 ${label} 编辑器` : `添加 ${label}`);
+                const target = memberNameOnly && name ? `${label} ${name}` : label;
+                cover.setAttribute('aria-label', filled ? `打开 ${target} 编辑器` : `添加 ${target}`);
                 document.querySelectorAll(`#pick-details-${id} button`).forEach(button => {
                     button.setAttribute('aria-label', `${button.textContent} ${label}`);
                 });
@@ -589,6 +609,12 @@
                 autosaveDraft();
                 updateRankLayout();
                 rankedAnimeIds.forEach(renderPick);
+            });
+
+            useJoint.addEventListener('input', () => {
+                jointPick.hidden = !useJoint.checked;
+                [jointPick.id, ...cpMembers].forEach(renderPick);
+                autosaveDraft();
             });
 
             function setPick(id, name, img) {
@@ -619,7 +645,8 @@
                 clearRemovalUndo();
                 const restored = restore();
                 autosaveDraft();
-                if (restored.closest('[hidden]')) splitAnimeRank.focus();
+                if (jointPick.contains(restored) && jointPick.hidden) useJoint.focus();
+                else if (restored.closest('[hidden]')) splitAnimeRank.focus();
                 else restored.focus();
                 removalUndoStatus.textContent = '已撤销。';
             });
@@ -667,6 +694,7 @@
                 if (name) state.name = name;
                 draftFields.forEach(el => state.inputs[el.id] = el.value);
                 state.inputs[splitAnimeRank.id] = String(splitAnimeRank.checked);
+                state.inputs[useJoint.id] = String(useJoint.checked);
                 Object.assign(state.inputs, inputOverrides);
                 return state;
             }
@@ -760,6 +788,8 @@
                 });
                 // Older drafts always had a separate first place for airing anime.
                 splitAnimeRank.checked = state.inputs[splitAnimeRank.id] !== 'false';
+                useJoint.checked = state.inputs[useJoint.id] === 'true';
+                jointPick.hidden = !useJoint.checked;
                 updateRankLayout();
                 Object.keys(itemConfig).forEach(renderPick);
                 renderProfile();
@@ -1232,6 +1262,7 @@
                     nickname: profile?.nickname || inputs.username.value.trim(),
                     avatar: profile?.avatar ?? '',
                     animeIds: visibleAnimeIds(),
+                    useJoint: useJoint.checked,
                     items: {},
                     episodes: readEpisodes()
                 };
@@ -1688,6 +1719,16 @@
                 }
             });
 
+            function removePick(id) {
+                const pick = readPick(id);
+                setPick(id, '', '');
+                autosaveDraft();
+                offerRemovalUndo(`已移除「${pick.name || pickLabel(id)}」`, () => {
+                    setPick(id, pick.name, pick.img);
+                    return document.getElementById(`pick-cover-${id}`);
+                }, id);
+            }
+
             document.body.addEventListener('click', (e) => {
                 const swap = e.target.closest('[data-swap-pick]');
                 if (swap) {
@@ -1697,14 +1738,7 @@
 
                 const remove = e.target.closest('[data-remove-pick]');
                 if (remove) {
-                    const id = remove.dataset.removePick;
-                    const pick = readPick(id);
-                    setPick(id, '', '');
-                    autosaveDraft();
-                    offerRemovalUndo(`已移除「${pick.name || pickLabel(id)}」`, () => {
-                        setPick(id, pick.name, pick.img);
-                        return document.getElementById(`pick-cover-${id}`);
-                    }, id);
+                    removePick(remove.dataset.removePick);
                     return;
                 }
 
@@ -1715,11 +1749,18 @@
                     currentApiType = trigger.dataset.apiType || 'subject';
                     currentSubjectType = Number(trigger.dataset.subjectType) || null;
                     resetEntryQueries();
-                    const searchLabel = { 2: '动画', 3: '音乐' }[currentSubjectType] ?? BANGUMI_ENTRY_TYPES[currentApiType].label;
-                    nameSearch.input.placeholder = `输入${searchLabel}名称`;
-                    linkLookup.input.placeholder = `粘贴 Bangumi ${searchLabel}链接或输入数字 ID`;
+                    const imageOnly = currentApiType === 'artwork';
+                    entryTabs.hidden = imageOnly;
+                    manualName.parentElement.hidden = imageOnly;
+                    manualName.disabled = imageOnly;
+                    manualImageLabel.textContent = imageOnly ? '图片' : '图片（可选）';
+                    if (!imageOnly) {
+                        const searchLabel = { 2: '动画', 3: '音乐' }[currentSubjectType] ?? BANGUMI_ENTRY_TYPES[currentApiType].label;
+                        nameSearch.input.placeholder = `输入${searchLabel}名称`;
+                        linkLookup.input.placeholder = `粘贴 Bangumi ${searchLabel}链接或输入数字 ID`;
+                    }
                     const { name, img: artwork } = readPick(currentTargetId);
-                    manualName.value = name;
+                    manualName.value = imageOnly ? '' : name;
                     resetManualArtwork();
                     manualImage.value = artwork;
                     if (isLocalArtwork(artwork)) {
@@ -1732,9 +1773,9 @@
                     document.getElementById('entry-modal-title').textContent = `${editing ? '编辑' : '添加'} ${pickLabel(currentTargetId)}`;
                     manualConfirm.textContent = editing ? '保存修改' : '确认添加';
                     const shortlist = fromCollection ? getCollectionShortlist() : null;
-                    const tab = editing ? 'manual' : shortlist?.entries.length ? 'collection' : 'search';
+                    const tab = imageOnly || editing ? 'manual' : shortlist?.entries.length ? 'collection' : 'search';
                     selectEntryTab(tab);
-                    const focusTarget = { manual: manualName, collection: collectionTab, search: nameSearch.input }[tab];
+                    const focusTarget = { manual: imageOnly ? manualImage : manualName, collection: collectionTab, search: nameSearch.input }[tab];
                     smartModal.showModal();
                     focusTarget.focus();
                 }
@@ -1767,7 +1808,20 @@
             manualForm.addEventListener('submit', async event => {
                 event.preventDefault();
                 const name = manualName.value;
-                if (!currentTargetId || !name.trim() || artworkOperation) return;
+                if (!currentTargetId || artworkOperation) return;
+                if (currentApiType === 'artwork') {
+                    if (!manualArtwork && !manualImage.value.trim()) {
+                        if (readPick(currentTargetId).img) {
+                            const id = currentTargetId;
+                            closeEntryModal();
+                            removePick(id);
+                            return;
+                        }
+                        manualArtworkStatus.textContent = '请粘贴图片、输入图片链接或选择文件。';
+                        manualImage.focus();
+                        return;
+                    }
+                } else if (!name.trim()) return;
                 const file = manualArtwork?.file;
                 if (!file) {
                     saveEntry(name, manualArtwork?.reference ?? manualImage.value.trim());
