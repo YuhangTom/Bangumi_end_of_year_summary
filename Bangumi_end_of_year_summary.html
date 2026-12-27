@@ -97,9 +97,15 @@
             </section>
 
             <section class="editor-section">
-                <h2 class="section-heading">年度动画</h2>
-                <div class="pick-grid">
-                    <div id="rank-air-1" class="manual-container"></div>
+                <div class="section-heading">
+                    <h2>年度动画</h2>
+                    <label class="rank-option">
+                        按播出时间另选第一
+                        <input id="split-anime-rank" type="checkbox" role="switch" aria-controls="anime-ranks">
+                    </label>
+                </div>
+                <div id="anime-ranks" class="pick-grid pick-grid-three">
+                    <div id="rank-air-1" class="manual-container" hidden></div>
                     <div id="rank-end-1" class="manual-container"></div>
                     <div id="rank-end-2" class="manual-container"></div>
                     <div id="rank-end-3" class="manual-container"></div>
@@ -340,11 +346,13 @@
         var episodeCounter = 0;
 
         document.addEventListener('DOMContentLoaded', () => {
+            const splitAnimeRank = document.getElementById('split-anime-rank');
+            const animeRanks = document.getElementById('anime-ranks');
             const itemConfig = {
                 'rank-air-1': { label: '年度排名1 (播出)', type: 'subject', subjectType: 2 },
-                'rank-end-1': { label: '年度排名1 (完结)', type: 'subject', subjectType: 2 },
-                'rank-end-2': { label: '年度排名2 (完结)', type: 'subject', subjectType: 2 },
-                'rank-end-3': { label: '年度排名3 (完结)', type: 'subject', subjectType: 2 },
+                'rank-end-1': { label: '年度排名1', type: 'subject', subjectType: 2 },
+                'rank-end-2': { label: '年度排名2', type: 'subject', subjectType: 2 },
+                'rank-end-3': { label: '年度排名3', type: 'subject', subjectType: 2 },
                 'char-female': { label: '女性', type: 'character' },
                 'char-male': { label: '男性', type: 'character' },
                 'char-other': { label: '其他', type: 'character' },
@@ -369,12 +377,20 @@
             };
             const rankedAnimeIds = Object.keys(itemConfig).filter(id => id.startsWith('rank-'));
 
-            function pickEditorHTML(id, { label, type, subjectType, episode = false }) {
+            function visibleAnimeIds() {
+                return rankedAnimeIds.filter(id => splitAnimeRank.checked || id !== 'rank-air-1');
+            }
+
+            function pickLabel(id) {
+                const label = itemConfig[id]?.label ?? '单集动画';
+                return splitAnimeRank.checked && id.startsWith('rank-end-') ? `${label} (完结)` : label;
+            }
+
+            function pickEditorHTML(id, { type, subjectType, episode = false }) {
                 const subject = subjectType ? ` data-subject-type="${subjectType}"` : '';
-                const trigger = `data-target-id="${id}" data-label="${label}" data-api-type="${type}"${subject}`;
+                const trigger = `data-target-id="${id}" data-api-type="${type}"${subject}`;
                 return `
-                    <button type="button" id="pick-cover-${id}" class="manual-trigger pick-cover"
-                        ${trigger} aria-label="添加 ${label}">
+                    <button type="button" id="pick-cover-${id}" class="manual-trigger pick-cover" ${trigger}>
                         <span id="img-container-${id}" class="pick-artwork hidden">
                             <img id="img-${id}" alt="">
                         </span>
@@ -386,9 +402,9 @@
                     <div id="pick-details-${id}" class="pick-details hidden">
                         <p id="pick-title-${id}" class="title-text"></p>
                         <div class="pick-actions">
-                            <button type="button" class="manual-trigger text-button" ${trigger} aria-label="编辑 ${label}">编辑</button>
-                            ${rankedAnimeIds.includes(id) ? `<button type="button" class="text-button" data-swap-pick="${id}" aria-label="换位 ${label}">换位</button>` : ''}
-                            ${episode ? '' : `<button type="button" class="text-button error" data-remove-pick="${id}" aria-label="移除 ${label}">移除</button>`}
+                            <button type="button" class="manual-trigger text-button" ${trigger}>编辑</button>
+                            ${rankedAnimeIds.includes(id) ? `<button type="button" class="text-button" data-swap-pick="${id}">换位</button>` : ''}
+                            ${episode ? '' : `<button type="button" class="text-button error" data-remove-pick="${id}">移除</button>`}
                         </div>
                     </div>
                     <input type="hidden" id="data-name-${id}" class="save-target">
@@ -402,7 +418,7 @@
                 if (!config) return;
                 const showLabel = !container.dataset.labelHidden;
                 container.innerHTML = `
-                    ${showLabel ? `<span class="field-label">${config.label}</span>` : ''}
+                    ${showLabel ? '<span class="field-label"></span>' : ''}
                     ${pickEditorHTML(id, config)}`;
             });
 
@@ -550,13 +566,30 @@
                 const { name, img } = readPick(id);
                 const filled = Boolean(name || img);
 
-                updatePickArtwork(id, img);
+                updatePickArtwork(id, cover.parentElement.hidden ? '' : img);
                 document.getElementById(`pick-add-icon-${id}`).classList.toggle('hidden', filled);
                 document.getElementById(`pick-no-cover-${id}`).classList.toggle('hidden', !filled);
                 document.getElementById(`pick-title-${id}`).textContent = name || '未命名条目';
                 document.getElementById(`pick-details-${id}`).classList.toggle('hidden', !filled);
-                cover.setAttribute('aria-label', filled ? `打开 ${cover.dataset.label} 编辑器` : `添加 ${cover.dataset.label}`);
+                const label = pickLabel(id);
+                const heading = document.getElementById(id)?.querySelector('.field-label');
+                if (heading) heading.textContent = label;
+                cover.setAttribute('aria-label', filled ? `打开 ${label} 编辑器` : `添加 ${label}`);
+                document.querySelectorAll(`#pick-details-${id} button`).forEach(button => {
+                    button.setAttribute('aria-label', `${button.textContent} ${label}`);
+                });
             }
+
+            function updateRankLayout() {
+                document.getElementById('rank-air-1').hidden = !splitAnimeRank.checked;
+                animeRanks.classList.toggle('pick-grid-three', !splitAnimeRank.checked);
+            }
+
+            splitAnimeRank.addEventListener('input', () => {
+                autosaveDraft();
+                updateRankLayout();
+                rankedAnimeIds.forEach(renderPick);
+            });
 
             function setPick(id, name, img) {
                 if ((name || img) && lastRemoval?.pickId === id) clearRemovalUndo();
@@ -586,13 +619,14 @@
                 clearRemovalUndo();
                 const restored = restore();
                 autosaveDraft();
-                restored.focus();
+                if (restored.closest('[hidden]')) splitAnimeRank.focus();
+                else restored.focus();
                 removalUndoStatus.textContent = '已撤销。';
             });
 
             // --- State Management ---
             function blankDraft() {
-                return { inputs: { year: currentYear }, episodes: [] };
+                return { inputs: { year: currentYear, [splitAnimeRank.id]: 'false' }, episodes: [] };
             }
 
             function renderDraftOptions() {
@@ -632,12 +666,23 @@
                 const name = conflictedDraftName ?? drafts.get(activeDraftId)?.name;
                 if (name) state.name = name;
                 draftFields.forEach(el => state.inputs[el.id] = el.value);
+                state.inputs[splitAnimeRank.id] = String(splitAnimeRank.checked);
                 Object.assign(state.inputs, inputOverrides);
                 return state;
             }
 
             function saveState(inputOverrides, collectionShortlist, nextSyncContext) {
                 persistDraft(snapshotDraft(inputOverrides, collectionShortlist, nextSyncContext));
+            }
+
+            function warnBeforeLeaving(event) {
+                event.preventDefault();
+            }
+
+            function setUnsavedDraft(unsaved) {
+                hasUnsavedDraft = unsaved;
+                if (unsaved) window.addEventListener('beforeunload', warnBeforeLeaving);
+                else window.removeEventListener('beforeunload', warnBeforeLeaving);
             }
 
             function persistDraft(state, message = '已自动保存草稿') {
@@ -649,7 +694,7 @@
                 }
                 const previous = drafts.get(activeDraftId);
                 drafts.set(activeDraftId, state);
-                hasUnsavedDraft = false;
+                setUnsavedDraft(false);
                 conflictedDraftName = undefined;
                 clearDraftConflict();
                 if (previous?.name !== state.name || previous?.inputs.year !== state.inputs.year ||
@@ -674,7 +719,7 @@
 
             async function autosaveDraft() {
                 const id = activeDraftId;
-                hasUnsavedDraft = true;
+                setUnsavedDraft(true);
                 if (!draftConflict.hidden) showDraftConflict();
                 try {
                     await withRecapDraftLock(() => {
@@ -713,6 +758,9 @@
                 draftFields.forEach(el => {
                     el.value = state.inputs[el.id] ?? (el === inputs.year ? currentYear : '');
                 });
+                // Older drafts always had a separate first place for airing anime.
+                splitAnimeRank.checked = state.inputs[splitAnimeRank.id] !== 'false';
+                updateRankLayout();
                 Object.keys(itemConfig).forEach(renderPick);
                 renderProfile();
                 episodesContainer.querySelectorAll('img').forEach(releasePickArtwork);
@@ -753,7 +801,7 @@
                 activeDraftVersion = version;
                 draftView++;
                 drafts.set(id, state);
-                hasUnsavedDraft = false;
+                setUnsavedDraft(false);
                 conflictedDraftName = undefined;
                 clearDraftConflict();
                 clearRemovalUndo();
@@ -873,7 +921,7 @@
                     if (view !== draftView) return;
                     if (error instanceof RecapDraftConflictError) {
                         conflictedDraftName = name;
-                        hasUnsavedDraft = true;
+                        setUnsavedDraft(true);
                         showDraftConflict();
                         closeDraftManager();
                         document.getElementById('save-draft-copy').focus();
@@ -1183,6 +1231,7 @@
                     allTimeRatingCounts: posterRatings.checked ? profile?.allTimeRatingCounts : null,
                     nickname: profile?.nickname || inputs.username.value.trim(),
                     avatar: profile?.avatar ?? '',
+                    animeIds: visibleAnimeIds(),
                     items: {},
                     episodes: readEpisodes()
                 };
@@ -1193,8 +1242,8 @@
                 const generation = new AbortController();
                 posterGeneration = generation;
                 clearPosterResult();
-                Object.entries(itemConfig).forEach(([id, config]) => {
-                    data.items[id] = { ...readPick(id), label: config.label };
+                Object.keys(itemConfig).forEach(id => {
+                    data.items[id] = { ...readPick(id), label: pickLabel(id) };
                 });
 
                 summaryModal.dataset.posterLayout = format.layout;
@@ -1291,7 +1340,7 @@
                 entry.innerHTML = `
                     <div class="manual-container">
                         <span class="field-label">动画</span>
-                        ${pickEditorHTML(animeId, { label: '单集动画', type: 'subject', subjectType: 2, episode: true })}
+                        ${pickEditorHTML(animeId, { type: 'subject', subjectType: 2, episode: true })}
                     </div>
                     <div>
                         <label for="ep-number-${uniqueId}" class="field-label">集数</label>
@@ -1573,12 +1622,12 @@
                 rankSwapOpener = opener;
                 const source = opener.dataset.swapPick;
                 rankSwapStatus.textContent = '';
-                const options = rankedAnimeIds.filter(id => id !== source).map(id => {
+                const options = visibleAnimeIds().filter(id => id !== source).map(id => {
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = 'button rank-swap-option';
                     const rank = document.createElement('span');
-                    rank.textContent = itemConfig[id].label;
+                    rank.textContent = pickLabel(id);
                     const title = document.createElement('span');
                     const { name, img } = readPick(id);
                     title.textContent = name || (img ? '未命名条目' : '空位');
@@ -1591,7 +1640,7 @@
                         autosaveDraft();
                         closeRankSwap();
                         document.getElementById(`pick-cover-${id}`).focus();
-                        rankSwapStatus.textContent = `已将条目移至 ${itemConfig[id].label}。`;
+                        rankSwapStatus.textContent = `已将条目移至 ${pickLabel(id)}。`;
                     });
                     return button;
                 });
@@ -1652,7 +1701,7 @@
                     const pick = readPick(id);
                     setPick(id, '', '');
                     autosaveDraft();
-                    offerRemovalUndo(`已移除「${pick.name || itemConfig[id].label}」`, () => {
+                    offerRemovalUndo(`已移除「${pick.name || pickLabel(id)}」`, () => {
                         setPick(id, pick.name, pick.img);
                         return document.getElementById(`pick-cover-${id}`);
                     }, id);
@@ -1680,7 +1729,7 @@
                     const editing = Boolean(manualName.value || artwork);
                     const fromCollection = currentSubjectType === 2;
                     collectionTab.classList.toggle('hidden', !fromCollection);
-                    document.getElementById('entry-modal-title').textContent = `${editing ? '编辑' : '添加'} ${trigger.dataset.label}`;
+                    document.getElementById('entry-modal-title').textContent = `${editing ? '编辑' : '添加'} ${pickLabel(currentTargetId)}`;
                     manualConfirm.textContent = editing ? '保存修改' : '确认添加';
                     const shortlist = fromCollection ? getCollectionShortlist() : null;
                     const tab = editing ? 'manual' : shortlist?.entries.length ? 'collection' : 'search';

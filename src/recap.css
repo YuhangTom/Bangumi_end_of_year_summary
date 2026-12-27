@@ -152,6 +152,44 @@ button:disabled { cursor: wait; opacity: .65; }
 
 .pick-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
+.rank-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    font-size: .875rem;
+    cursor: pointer;
+}
+
+.rank-option input {
+    appearance: none;
+    width: 36px;
+    height: 21px;
+    margin: 0;
+    padding: 3px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--muted);
+    cursor: inherit;
+}
+
+.rank-option input::before {
+    content: "";
+    display: block;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--surface);
+}
+
+.rank-option input:checked { background: var(--accent); }
+.rank-option input:checked::before { margin-left: auto; }
+
+@media (forced-colors: active) {
+    .rank-option input { appearance: auto; }
+    .rank-option input::before { display: none; }
+}
+
 .pick-pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
@@ -659,6 +697,8 @@ body:has(.modal[open]) { overflow: hidden; }
     .site-header { padding: 14px 0 22px; }
 
     .header-top, .section-heading { flex-wrap: wrap; }
+
+    #anime-ranks.pick-grid-three .pick-actions { column-gap: 8px; }
 
     .draft-controls {
         flex-wrap: wrap;

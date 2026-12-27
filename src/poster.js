@@ -236,7 +236,7 @@ function getTemplateHTML(data, layout = 'full') {
             ${body}
         </section>`;
 
-    const anime = pickCards(['rank-air-1', 'rank-end-1', 'rank-end-2', 'rank-end-3']);
+    const anime = pickCards(data.animeIds);
     const characters = pickCards(['char-female', 'char-male', 'char-other']);
     characters.push(characterPair([data.items['cp-1'] ?? {}, data.items['cp-2'] ?? {}]));
     const people = pickCards(['staff-seiyuu-female', 'staff-seiyuu-male', 'music-artist']);
