@@ -66,7 +66,14 @@ async function preparePosterArtwork(stage, generationSignal, timeoutMs = POSTER_
             const source = img.dataset.posterSrc;
             if (!sources.has(source)) sources.set(source, loadSource(source));
             const url = await sources.get(source);
-            if (url && await waitForPosterArtwork(img, url, signal)) return true;
+            if (url && await waitForPosterArtwork(img, url, signal)) {
+                // Scale small covers to their 2:3 slot without cropping or stretching the artwork.
+                if (img.closest('.poster-rank')) {
+                    const axis = img.naturalWidth * 3 >= img.naturalHeight * 2 ? 'width' : 'height';
+                    img.style[axis] = '100%';
+                }
+                return true;
+            }
             if (!generationSignal.aborted) img.outerHTML = POSTER_ARTWORK_PLACEHOLDER;
             return false;
         }));
@@ -225,7 +232,7 @@ function getTemplateHTML(data, layout = 'full') {
         .map(item => itemCard(item, withLabel ? item.label : ''));
 
     const grid = (cards, maxColumns) => cards.length
-        ? `<div class="poster-grid" style="grid-template-columns: repeat(${Math.min(cards.length, maxColumns)}, minmax(0, 1fr));">
+        ? `<div class="poster-grid" style="--columns: ${Math.min(cards.length, maxColumns)}">
             ${cards.join('')}
         </div>`
         : '';
@@ -236,7 +243,21 @@ function getTemplateHTML(data, layout = 'full') {
             ${body}
         </section>`;
 
-    const anime = pickCards(data.animeIds);
+    const splitRanks = data.animeIds.includes('rank-air-1');
+    const anime = data.animeIds.map(id => {
+        const item = data.items[id] ?? {};
+        const rank = Number(id.split('-').at(-1));
+        const period = splitRanks ? (id === 'rank-air-1' ? '播出' : '完结') : '';
+        return `
+            <div class="poster-rank" data-rank="${rank}">
+                <div class="poster-rank-art">
+                    <div class="poster-rank-info">${period}<b>${rank}</b></div>
+                    <div class="poster-artwork">${artwork(item.img)}</div>
+                </div>
+                ${cardTitle(item.name)}
+            </div>`;
+    }).join('');
+    const ranks = `<div class="poster-ranks${splitRanks ? ' poster-ranks--split' : ''}">${anime}</div>`;
     const characters = pickCards(['char-female', 'char-male', 'char-other']);
     characters.push(characterPair([data.items['cp-1'] ?? {}, data.items['cp-2'] ?? {}]));
     const people = pickCards(['staff-seiyuu-female', 'staff-seiyuu-male', 'music-artist']);
@@ -255,8 +276,8 @@ function getTemplateHTML(data, layout = 'full') {
     const episodeColumns = layout === 'landscape' ? 4 : 5;
     const episodeGrid = `${grid(episodes, episodeColumns)}
         <div class="poster-card poster-episode-empty"${episodes.length ? ' hidden' : ''}>—</div>`;
-    const awards = section('年度动画', grid(anime, 4))
-        + section('年度角色', grid(characters, 4))
+    const awards = section('年度动画', ranks)
+        + section('年度角色', grid(characters, 4), 'poster-characters')
         + section('年度声优 & 歌手', grid(people, 3));
     const extras = section('年度音乐', music)
         + section('年度单集', episodeGrid, 'poster-episode-section');
@@ -293,7 +314,7 @@ function getTemplateHTML(data, layout = 'full') {
                 </div>
             </div>
             <div class="poster-sections">
-                <div class="poster-lane">${awards}</div>
+                <div class="poster-lane poster-awards">${awards}</div>
                 <div class="poster-lane">${extras}</div>
             </div>
             <footer class="poster-footer"><span lang="en">Designed by Konico</span><span class="poster-omissions"></span></footer>
@@ -317,6 +338,10 @@ function fitWidePoster(poster, height) {
     const fits = () => poster.getBoundingClientRect().height <= height;
     let omitted = 0;
 
+    // Keep the same episode layout while measuring how many entries fit.
+    if (episodeCards.length && (episodeCards.length > 8 || !fits())) {
+        poster.querySelector('.poster-episode-section').classList.add('poster-episodes--compact');
+    }
     if (episodeCards.length && !fits()) {
         const grid = poster.querySelector('.poster-episode-section .poster-grid');
         const empty = poster.querySelector('.poster-episode-empty');
