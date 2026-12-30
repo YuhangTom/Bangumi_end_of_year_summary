@@ -1514,6 +1514,12 @@
                 });
                 document.querySelectorAll('.tab-content').forEach(panel => panel.classList.toggle('hidden', panel.id !== `tab-${tab}`));
                 if (tab === 'collection') renderCollectionShortlist();
+                resetEntryScroll();
+            }
+
+            function resetEntryScroll() {
+                const list = smartModal.querySelector('.tab-content:not(.hidden) .entry-results');
+                if (list) list.scrollTop = 0;
             }
 
             function resetEntryQueries() {
@@ -1635,6 +1641,7 @@
                     use.addEventListener('click', () => choose(entry));
                     list.appendChild(row);
                 }
+                list.scrollTop = 0;
             }
 
             function saveEntry(name, img) {
@@ -1748,6 +1755,7 @@
                     entryOpener = trigger;
                     currentTargetId = trigger.dataset.targetId;
                     currentApiType = trigger.dataset.apiType || 'subject';
+                    smartModal.classList.toggle('portrait-results', currentApiType === 'character' || currentApiType === 'person');
                     currentSubjectType = Number(trigger.dataset.subjectType) || null;
                     resetEntryQueries();
                     const imageOnly = currentApiType === 'artwork';
@@ -1778,6 +1786,7 @@
                     selectEntryTab(tab);
                     const focusTarget = { manual: imageOnly ? manualImage : manualName, collection: collectionTab, search: nameSearch.input }[tab];
                     smartModal.showModal();
+                    resetEntryScroll();
                     focusTarget.focus();
                 }
             });

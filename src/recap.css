@@ -612,6 +612,8 @@ body:has(.modal[open]) { overflow: hidden; }
     object-fit: cover;
 }
 
+.portrait-results .result-cover img { object-position: center top; }
+
 .result-description {
     flex: 1;
     min-width: 0;
