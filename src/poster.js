@@ -261,27 +261,30 @@ function getTemplateHTML(data, layout = 'full') {
     const ranks = `<div class="poster-ranks${splitRanks ? ' poster-ranks--split' : ''}">${anime}</div>`;
     const characters = pickCards(['char-female', 'char-male', 'char-other']);
     characters.push(characterPair([data.items['cp-1'] ?? {}, data.items['cp-2'] ?? {}]));
-    const people = pickCards(['staff-seiyuu-female', 'staff-seiyuu-male', 'music-artist']);
-    const music = ['OP', 'ED', 'IN'].map(label => {
+    const { people: showPeople = true, music: showMusic = true, episodes: showEpisodes = true } = data.sections ?? {};
+    const people = showPeople ? pickCards(['staff-seiyuu-female', 'staff-seiyuu-male', 'music-artist']) : [];
+    const musicRows = showMusic ? ['OP', 'ED', 'IN'].map(label => {
         const ids = [1, 2, 3].map(position => `music-${label.toLowerCase()}-${position}`);
         return `<div class="poster-music-row"><h3>${label}</h3>${grid(pickCards(ids, false), 3)}</div>`;
-    }).join('');
-    const episodes = data.episodes
+    }).join('') : '';
+    const episodeCards = showEpisodes ? data.episodes
         .filter(episode => episode.name?.trim() || episode.img?.trim() || episode.number)
-        .map(episodeCard);
+        .map(episodeCard) : [];
     const count = value => escapeHTML(value ?? '—');
     const annualBar = data.watched > 0 && Number.isSafeInteger(data.rewatched) ? `
         <div class="poster-split-track" aria-hidden="true">
             <span style="width: ${100 * data.watching / data.watched}%"></span>
         </div>` : '';
     const episodeColumns = layout === 'landscape' ? 4 : 5;
-    const episodeGrid = `${grid(episodes, episodeColumns)}
-        <div class="poster-card poster-episode-empty"${episodes.length ? ' hidden' : ''}>—</div>`;
-    const awards = section('年度动画', ranks)
-        + section('年度角色', grid(characters, 4), 'poster-characters')
-        + section('年度声优 & 歌手', grid(people, 3));
-    const extras = section('年度音乐', music)
-        + section('年度单集', episodeGrid, 'poster-episode-section');
+    const episodeGrid = `${grid(episodeCards, episodeColumns)}
+        <div class="poster-card poster-episode-empty"${episodeCards.length ? ' hidden' : ''}>—</div>`;
+    const animation = section('年度动画', ranks);
+    const cast = section('年度角色', grid(characters, 4), 'poster-characters')
+        + (showPeople ? section('年度声优 & 歌手', grid(people, 3)) : '');
+    const extras = (showMusic ? section('年度音乐', musicRows) : '')
+        + (showEpisodes ? section('年度单集', episodeGrid, 'poster-episode-section') : '');
+    // Keep both landscape columns in use even without music and episodes.
+    const splitAwards = layout === 'landscape' && !extras;
 
     return `
         <article class="poster poster--${layout}">
@@ -314,9 +317,10 @@ function getTemplateHTML(data, layout = 'full') {
                     ${getPosterRatingsHTML(data.allTimeRatingCounts)}
                 </div>
             </div>
-            <div class="poster-sections">
-                <div class="poster-lane poster-awards">${awards}</div>
-                <div class="poster-lane">${extras}</div>
+            <div class="poster-sections${splitAwards ? ' poster-sections--awards' : ''}">
+                <div class="poster-lane poster-awards">${animation}${splitAwards ? '' : cast}</div>
+                ${splitAwards ? `<div class="poster-lane poster-awards">${cast}</div>` : ''}
+                ${extras ? `<div class="poster-lane">${extras}</div>` : ''}
             </div>
             <footer class="poster-footer"><span lang="en">Designed by Konico</span><span class="poster-omissions"></span></footer>
         </article>`;

@@ -114,7 +114,11 @@ button:disabled { cursor: wait; opacity: .65; }
 
 .section-heading { margin-bottom: 16px; }
 
-.section-heading h2, h2.section-heading { font-size: 1.25rem; }
+.section-heading h2 { font-size: 1.25rem; }
+
+.section-heading:has([data-section]:not(:checked)) { margin-bottom: 0; }
+
+#add-episode-btn { margin-left: auto; }
 
 .account { width: min(100%, 320px); }
 
@@ -1278,4 +1282,22 @@ body:has(.modal[open]) { overflow: hidden; }
     display: grid;
     grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
     gap: 20px;
+}
+
+.poster-sections--awards {
+    --poster-cover-height: 146px;
+    flex: 1;
+    align-content: center;
+}
+
+.poster-sections--awards .poster-ranks {
+    --first-width: 156px;
+    --second-width: 132px;
+    --third-width: 108px;
+}
+
+.poster-sections--awards .poster-ranks--split {
+    --first-width: 126px;
+    --second-width: 106px;
+    --third-width: 86px;
 }

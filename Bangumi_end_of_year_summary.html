@@ -137,8 +137,14 @@
             </section>
 
             <section class="editor-section">
-                <h2 class="section-heading">年度声优 &amp; 歌手</h2>
-                <div class="pick-grid pick-grid-three">
+                <div class="section-heading">
+                    <h2 id="people-heading">年度声优 &amp; 歌手</h2>
+                    <label class="section-switch">
+                        <input id="include-people" type="checkbox" role="switch" data-section="people" checked
+                            aria-labelledby="people-heading" aria-controls="people-picks">
+                    </label>
+                </div>
+                <div id="people-picks" class="pick-grid pick-grid-three">
                     <div id="staff-seiyuu-female" class="manual-container"></div>
                     <div id="staff-seiyuu-male" class="manual-container"></div>
                     <div id="music-artist" class="manual-container"></div>
@@ -146,37 +152,49 @@
             </section>
 
             <section class="editor-section">
-                <h2 class="section-heading">年度音乐</h2>
-                <div class="music-group">
-                    <h3 class="field-label">OP</h3>
-                    <div class="pick-grid pick-grid-three">
-                        <div id="music-op-1" class="manual-container" data-label-hidden="true"></div>
-                        <div id="music-op-2" class="manual-container" data-label-hidden="true"></div>
-                        <div id="music-op-3" class="manual-container" data-label-hidden="true"></div>
-                    </div>
+                <div class="section-heading">
+                    <h2 id="music-heading">年度音乐</h2>
+                    <label class="section-switch">
+                        <input id="include-music" type="checkbox" role="switch" data-section="music" checked
+                            aria-labelledby="music-heading" aria-controls="music-picks">
+                    </label>
                 </div>
-                <div class="music-group">
-                    <h3 class="field-label">ED</h3>
-                    <div class="pick-grid pick-grid-three">
-                        <div id="music-ed-1" class="manual-container" data-label-hidden="true"></div>
-                        <div id="music-ed-2" class="manual-container" data-label-hidden="true"></div>
-                        <div id="music-ed-3" class="manual-container" data-label-hidden="true"></div>
+                <div id="music-picks">
+                    <div class="music-group">
+                        <h3 class="field-label">OP</h3>
+                        <div class="pick-grid pick-grid-three">
+                            <div id="music-op-1" class="manual-container" data-label-hidden="true"></div>
+                            <div id="music-op-2" class="manual-container" data-label-hidden="true"></div>
+                            <div id="music-op-3" class="manual-container" data-label-hidden="true"></div>
+                        </div>
                     </div>
-                </div>
-                <div class="music-group">
-                    <h3 class="field-label">IN</h3>
-                    <div class="pick-grid pick-grid-three">
-                        <div id="music-in-1" class="manual-container" data-label-hidden="true"></div>
-                        <div id="music-in-2" class="manual-container" data-label-hidden="true"></div>
-                        <div id="music-in-3" class="manual-container" data-label-hidden="true"></div>
+                    <div class="music-group">
+                        <h3 class="field-label">ED</h3>
+                        <div class="pick-grid pick-grid-three">
+                            <div id="music-ed-1" class="manual-container" data-label-hidden="true"></div>
+                            <div id="music-ed-2" class="manual-container" data-label-hidden="true"></div>
+                            <div id="music-ed-3" class="manual-container" data-label-hidden="true"></div>
+                        </div>
+                    </div>
+                    <div class="music-group">
+                        <h3 class="field-label">IN</h3>
+                        <div class="pick-grid pick-grid-three">
+                            <div id="music-in-1" class="manual-container" data-label-hidden="true"></div>
+                            <div id="music-in-2" class="manual-container" data-label-hidden="true"></div>
+                            <div id="music-in-3" class="manual-container" data-label-hidden="true"></div>
+                        </div>
                     </div>
                 </div>
             </section>
 
             <section class="editor-section">
                 <div class="section-heading">
-                    <h2>年度单集</h2>
+                    <h2 id="episodes-heading">年度单集</h2>
                     <button id="add-episode-btn" type="button" class="button">+ 添加单集</button>
+                    <label class="section-switch">
+                        <input id="include-episodes" type="checkbox" role="switch" data-section="episodes" checked
+                            aria-labelledby="episodes-heading" aria-controls="add-episode-btn episodes-container">
+                    </label>
                 </div>
                 <div id="episodes-container"></div>
                 <p id="episode-order-status" class="sr-only" role="status"></p>
@@ -356,6 +374,7 @@
             const splitAnimeRank = document.getElementById('split-anime-rank');
             const animeRanks = document.getElementById('anime-ranks');
             const useJoint = document.getElementById('use-cp-joint');
+            const sectionSwitches = [...document.querySelectorAll('input[data-section]')];
             const jointPick = document.getElementById('cp-joint');
             const cpMembers = ['cp-1', 'cp-2'];
             const itemConfig = {
@@ -617,6 +636,19 @@
                 autosaveDraft();
             });
 
+            function updateSection(toggle) {
+                for (const id of toggle.getAttribute('aria-controls').split(' ')) {
+                    document.getElementById(id).hidden = !toggle.checked;
+                }
+            }
+
+            for (const toggle of sectionSwitches) {
+                toggle.addEventListener('input', () => {
+                    updateSection(toggle);
+                    autosaveDraft();
+                });
+            }
+
             function setPick(id, name, img) {
                 if ((name || img) && lastRemoval?.pickId === id) clearRemovalUndo();
                 document.getElementById(`data-name-${id}`).value = name;
@@ -645,7 +677,9 @@
                 clearRemovalUndo();
                 const restored = restore();
                 autosaveDraft();
-                if (jointPick.contains(restored) && jointPick.hidden) useJoint.focus();
+                const sectionSwitch = restored.closest('.editor-section')?.querySelector('input[data-section]');
+                if (sectionSwitch && !sectionSwitch.checked) sectionSwitch.focus();
+                else if (jointPick.contains(restored) && jointPick.hidden) useJoint.focus();
                 else if (restored.closest('[hidden]')) splitAnimeRank.focus();
                 else restored.focus();
                 removalUndoStatus.textContent = '已撤销。';
@@ -695,6 +729,7 @@
                 draftFields.forEach(el => state.inputs[el.id] = el.value);
                 state.inputs[splitAnimeRank.id] = String(splitAnimeRank.checked);
                 state.inputs[useJoint.id] = String(useJoint.checked);
+                for (const toggle of sectionSwitches) state.inputs[toggle.id] = String(toggle.checked);
                 Object.assign(state.inputs, inputOverrides);
                 return state;
             }
@@ -789,6 +824,10 @@
                 // Older drafts always had a separate first place for airing anime.
                 splitAnimeRank.checked = state.inputs[splitAnimeRank.id] !== 'false';
                 useJoint.checked = state.inputs[useJoint.id] === 'true';
+                for (const toggle of sectionSwitches) {
+                    toggle.checked = state.inputs[toggle.id] !== 'false';
+                    updateSection(toggle);
+                }
                 jointPick.hidden = !useJoint.checked;
                 updateRankLayout();
                 Object.keys(itemConfig).forEach(renderPick);
@@ -1263,6 +1302,7 @@
                     avatar: profile?.avatar ?? '',
                     animeIds: visibleAnimeIds(),
                     useJoint: useJoint.checked,
+                    sections: Object.fromEntries(sectionSwitches.map(toggle => [toggle.dataset.section, toggle.checked])),
                     items: {},
                     episodes: readEpisodes()
                 };
