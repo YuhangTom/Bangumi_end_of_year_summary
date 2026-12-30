@@ -62,6 +62,7 @@ function normalizeRecapDraft(state) {
         Array.isArray(shortlist.entries) ? {
             username: shortlist.username,
             year: shortlist.year,
+            byPremiere: shortlist.byPremiere === true,
             entries: shortlist.entries.filter(entry =>
                 typeof entry?.name === 'string' && entry.name.trim() && typeof entry.img === 'string' &&
                 Number.isInteger(entry.rate) && entry.rate >= 0 && entry.rate <= 10)

@@ -131,6 +131,8 @@ async function fetchBangumiRecap(username, year, onPage) {
     const pageSize = 50;
     const seen = new Set();
     const anime = [];
+    const now = new Date();
+    const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const allTimeRatingCounts = Array(10).fill(0);
     let total;
     let finishedThisYear = 0;
@@ -168,14 +170,20 @@ async function fetchBangumiRecap(username, year, onPage) {
             if (rate) allTimeRatingCounts[rate - 1]++;
             const updatedYear = item.updated_at.slice(0, 4);
             if (updatedYear <= year) totalUpToYear++;
+            const subject = item.subject;
+            const date = typeof subject?.date === 'string' ? subject.date : '';
             if (updatedYear === year) {
                 finishedThisYear++;
-                const subject = item.subject;
-                if (typeof subject?.date === 'string' && subject.date.slice(0, 4) === year) newShowsFinished++;
-                const name = [subject?.name, subject?.name_cn].find(value => typeof value === 'string' && value.trim());
-                if (name) {
-                    anime.push({ id: item.subject_id, name: name.trim(), img: bangumiCover(subject.images), rate, updatedAt });
-                }
+                if (date.slice(0, 4) === year) newShowsFinished++;
+            }
+
+            // Recommendations follow the premiere, independent of collection edits.
+            if (!date.startsWith(year + '-') || date > today || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+            const premiere = Date.parse(date);
+            if (Number.isNaN(premiere) || !new Date(premiere).toISOString().startsWith(date)) continue;
+            const name = [subject.name, subject.name_cn].find(value => typeof value === 'string' && value.trim());
+            if (name) {
+                anime.push({ id: item.subject_id, name: name.trim(), img: bangumiCover(subject.images), rate, premiere });
             }
         }
     } while (seen.size < total);
@@ -188,7 +196,7 @@ async function fetchBangumiRecap(username, year, onPage) {
         totalUpToYear,
         allTimeRatingCounts,
         shortlist: anime
-            .sort((left, right) => right.rate - left.rate || right.updatedAt - left.updatedAt || left.id - right.id)
+            .sort((left, right) => right.rate - left.rate || right.premiere - left.premiere || left.id - right.id)
             .slice(0, BANGUMI_SHORTLIST_LIMIT)
             .map(({ name, img, rate }) => ({ name, img, rate }))
     };

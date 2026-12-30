@@ -1127,7 +1127,7 @@
                             username, year, nickname: recap.nickname, avatar: recap.avatar,
                             countFields: RECAP_COUNT_FIELD_IDS, allTimeRatingCounts: recap.allTimeRatingCounts
                         };
-                        saveState(syncedValues, { username, year, entries: recap.shortlist }, nextSyncContext);
+                        saveState(syncedValues, { username, year, byPremiere: true, entries: recap.shortlist }, nextSyncContext);
                         syncContext = nextSyncContext;
                         for (const [id, value] of Object.entries(syncedValues)) {
                             document.getElementById(id).value = value;
@@ -1593,7 +1593,8 @@
             function getCollectionShortlist() {
                 const shortlist = drafts.get(activeDraftId)?.collectionShortlist;
                 const username = inputs.username.value.trim();
-                return shortlist?.username === username && shortlist.year === inputs.year.value ? shortlist : null;
+                return shortlist?.byPremiere && shortlist.username === username && shortlist.year === inputs.year.value
+                    ? shortlist : null;
             }
 
             function renderCollectionShortlist() {
@@ -1601,12 +1602,12 @@
                 collectionList.replaceChildren();
                 if (!shortlist?.entries.length) {
                     collectionNote.textContent = shortlist
-                        ? '该年份没有可选择的已看动画。'
-                        : '请先在当前草稿中同步此年份的 Bangumi 收藏。';
+                        ? `「看过」中没有 ${shortlist.year} 年首播的动画。`
+                        : '请先同步 Bangumi 收藏，获取该年首播的已看动画。';
                     return;
                 }
 
-                collectionNote.textContent = `${shortlist.year} 年更新的已看动画，按个人评分排序，最多 ${BANGUMI_SHORTLIST_LIMIT} 部。`;
+                collectionNote.textContent = `${shortlist.year} 年首播的已看动画，按个人评分排序，最多 ${BANGUMI_SHORTLIST_LIMIT} 部。`;
                 const entries = shortlist.entries.map(entry => ({
                     ...entry,
                     details: entry.rate ? `我的评分 ${entry.rate} / 10` : '未评分'
