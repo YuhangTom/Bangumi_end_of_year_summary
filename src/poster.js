@@ -166,15 +166,14 @@ function getPosterRatingsHTML(counts) {
     const max = Math.max(...counts);
     return `
         <figure class="poster-ratings">
-            <figcaption>全部评分分布</figcaption>
-            <ol class="poster-rating-bars" aria-label="各分数的动画数量">
+            <ol class="poster-rating-bars" aria-label="全部已看动画各星级的数量">
                 ${counts.map((count, index) => `
                     <li>
                         <span>${count}</span>
                         <span class="poster-rating-track" aria-hidden="true">
                             <span style="height: ${100 * count / max}%"></span>
                         </span>
-                        <span class="poster-rating-score">${index + 1}<span class="sr-only"> 分</span></span>
+                        <span class="poster-rating-score">${index + 1}★</span>
                     </li>`).join('')}
             </ol>
         </figure>`;
@@ -292,8 +291,7 @@ function getTemplateHTML(data, layout = 'full') {
                 <header class="poster-masthead">
                     <div class="poster-edition">
                         <p class="poster-brand" lang="en">Bangumi</p>
-                        <p class="poster-year">${escapeHTML(data.year)}</p>
-                        <h1>年度小结</h1>
+                        <h1 class="poster-year">${escapeHTML(data.year)}</h1>
                     </div>
                     ${data.avatar?.trim() || data.nickname?.trim() ? `<div class="poster-profile">
                         ${data.avatar?.trim() ? `<div class="poster-avatar">${artwork(data.avatar)}</div>` : ''}

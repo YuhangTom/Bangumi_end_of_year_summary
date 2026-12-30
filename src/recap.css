@@ -810,17 +810,6 @@ body:has(.modal[open]) { overflow: hidden; }
     overflow-wrap: anywhere;
 }
 
-.poster-masthead h1, .poster-section h2 {
-    font-weight: 650;
-    letter-spacing: .02em;
-}
-
-.poster-masthead h1 {
-    font-size: 30px;
-    line-height: 1.25;
-    margin-top: 8px;
-}
-
 .poster-profile {
     flex: 0 1 38%;
     min-width: 0;
@@ -937,13 +926,11 @@ body:has(.modal[open]) { overflow: hidden; }
     margin: 0;
 }
 
-.poster-ratings figcaption {
-    margin-bottom: 3px;
-    font-size: 13px;
-    font-weight: 700;
+.poster-rating-score {
+    color: var(--accent);
+    font-weight: 600;
+    white-space: nowrap;
 }
-
-.poster-rating-score { color: var(--muted); }
 
 .poster-rating-bars {
     display: grid;
@@ -979,6 +966,8 @@ body:has(.modal[open]) { overflow: hidden; }
     gap: 12px;
     margin-bottom: 16px;
     font-size: 21px;
+    font-weight: 650;
+    letter-spacing: .02em;
     line-height: 1.2;
 }
 
@@ -1168,13 +1157,6 @@ body:has(.modal[open]) { overflow: hidden; }
 
 .poster--landscape .poster-year { font-size: 45px; }
 
-.poster--landscape .poster-masthead h1 {
-    margin-top: 3px;
-    font-size: 24px;
-    white-space: nowrap;
-    letter-spacing: 0;
-}
-
 .poster--landscape .poster-avatar {
     width: 42px;
     height: 42px;
@@ -1268,15 +1250,6 @@ body:has(.modal[open]) { overflow: hidden; }
     grid-template-columns: minmax(0, 1fr) minmax(0, 2.15fr);
     gap: 16px;
 }
-
-.poster--landscape .poster-edition {
-    display: grid;
-    grid-template-columns: auto auto;
-    align-items: baseline;
-    column-gap: 9px;
-}
-
-.poster--landscape .poster-brand { grid-column: 1 / -1; }
 
 .poster--landscape .poster-sections {
     display: grid;
