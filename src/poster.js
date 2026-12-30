@@ -278,11 +278,11 @@ function getTemplateHTML(data, layout = 'full') {
     const episodeColumns = layout === 'landscape' ? 4 : 5;
     const episodeGrid = `${grid(episodeCards, episodeColumns)}
         <div class="poster-card poster-episode-empty"${episodeCards.length ? ' hidden' : ''}>—</div>`;
-    const animation = section('年度动画', ranks);
-    const cast = section('年度角色', grid(characters, 4), 'poster-characters')
-        + (showPeople ? section('年度声优 & 歌手', grid(people, 3)) : '');
-    const extras = (showMusic ? section('年度音乐', musicRows) : '')
-        + (showEpisodes ? section('年度单集', episodeGrid, 'poster-episode-section') : '');
+    const animation = section('动画', ranks);
+    const cast = section('角色', grid(characters, 4), 'poster-characters')
+        + (showPeople ? section('声优 & 歌手', grid(people, 3)) : '');
+    const extras = (showMusic ? section('音乐', musicRows) : '')
+        + (showEpisodes ? section('单集', episodeGrid, 'poster-episode-section') : '');
     // Keep both landscape columns in use even without music and episodes.
     const splitAwards = layout === 'landscape' && !extras;
 
