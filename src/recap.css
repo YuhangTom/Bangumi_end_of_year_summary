@@ -1017,7 +1017,6 @@ body:has(.modal[open]) { overflow: hidden; }
 
 .poster-awards .poster-card { text-align: center; }
 .poster-awards .poster-card > * + * { margin-top: 8px; }
-.poster-awards .poster-card .poster-card-title { font-weight: 550; }
 .poster-awards .poster-label { font-weight: 600; }
 
 .poster-artwork {
@@ -1101,8 +1100,6 @@ body:has(.modal[open]) { overflow: hidden; }
     text-align: center;
     font-size: 17px;
 }
-
-.poster-rank[data-rank="1"] .poster-card-title { font-weight: 700; }
 
 .poster-episode-section .poster-grid { row-gap: 22px; }
 .poster-episode .poster-artwork { height: 86px; }
