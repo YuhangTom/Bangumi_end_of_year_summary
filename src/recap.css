@@ -863,37 +863,39 @@ body:has(.modal[open]) { overflow: hidden; }
     margin: 0;
     padding: 0 8px;
     text-align: center;
+    color: var(--accent);
 }
 
 .poster-total { border-left: 1px solid var(--poster-rule); }
 
 .poster-counts dt {
-    color: var(--muted);
     font-size: 13px;
     font-weight: 650;
 }
 
 .poster-count dd {
     margin: 0;
-    color: var(--accent);
     font-size: 30px;
     font-weight: 700;
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
 
+.poster-watching { color: #c33b76; }
+.poster-catch-up { color: #d75e68; }
+
 .poster-split-track {
+    display: flex;
+    gap: 2px;
     height: 8px;
     margin-bottom: 5px;
     overflow: hidden;
     border-radius: 4px;
-    background: var(--brand);
 }
 
 .poster-split-track span {
-    display: block;
-    height: 100%;
-    background: var(--accent);
+    min-width: 1px;
+    background: currentColor;
 }
 
 .poster-split-counts {

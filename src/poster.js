@@ -272,7 +272,8 @@ function getTemplateHTML(data, layout = 'full') {
     const count = value => escapeHTML(value ?? '—');
     const annualBar = data.watched > 0 && Number.isSafeInteger(data.rewatched) ? `
         <div class="poster-split-track" aria-hidden="true">
-            <span style="width: ${100 * data.watching / data.watched}%"></span>
+            ${data.watching ? `<span class="poster-watching" style="flex: ${data.watching}"></span>` : ''}
+            ${data.rewatched ? `<span class="poster-catch-up" style="flex: ${data.rewatched}"></span>` : ''}
         </div>` : '';
     const episodeColumns = layout === 'landscape' ? 4 : 5;
     const episodeGrid = `${grid(episodeCards, episodeColumns)}
@@ -305,8 +306,8 @@ function getTemplateHTML(data, layout = 'full') {
                             <div class="poster-split">
                                 ${annualBar}
                                 <dl class="poster-split-counts">
-                                    <div><dt>追番</dt><dd>${count(data.watching)}</dd></div>
-                                    <div><dt>补番</dt><dd>${count(data.rewatched)}</dd></div>
+                                    <div class="poster-watching"><dt>追番</dt><dd>${count(data.watching)}</dd></div>
+                                    <div class="poster-catch-up"><dt>补番</dt><dd>${count(data.rewatched)}</dd></div>
                                 </dl>
                             </div>
                         </div>
