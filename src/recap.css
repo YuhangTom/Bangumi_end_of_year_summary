@@ -534,13 +534,13 @@ body:has(.modal[open]) { overflow: hidden; }
 
 #draft-manager-error { margin-top: 10px; }
 
-#rank-swap-options {
+#pick-swap-options {
     display: grid;
     gap: 8px;
     padding-top: 14px;
 }
 
-.rank-swap-option {
+.pick-swap-option {
     display: grid;
     justify-content: stretch;
     gap: 2px;
@@ -549,9 +549,31 @@ body:has(.modal[open]) { overflow: hidden; }
     overflow-wrap: anywhere;
 }
 
-.rank-swap-option span:last-child {
+.pick-swap-option span:last-child {
     color: var(--muted);
     font-weight: 400;
+}
+
+.music-swap-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.music-swap-grid .pick-swap-option {
+    align-content: start;
+    padding: 10px 6px;
+    text-align: center;
+}
+
+.music-swap-grid .pick-swap-option:disabled {
+    background: var(--paper);
+    border-color: var(--accent);
+    color: var(--accent);
+    cursor: default;
+}
+
+.music-swap-grid .pick-swap-option span:last-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
 }
 
 .entry-tabs {
@@ -723,6 +745,11 @@ body:has(.modal[open]) { overflow: hidden; }
     .header-top, .section-heading { flex-wrap: wrap; }
 
     #anime-ranks.pick-grid-three .pick-actions { column-gap: 8px; }
+
+    #music-picks .pick-actions {
+        column-gap: 2px;
+        justify-content: space-between;
+    }
 
     .draft-controls {
         flex-wrap: wrap;

@@ -110,7 +110,6 @@
                     <div id="rank-end-2" class="manual-container"></div>
                     <div id="rank-end-3" class="manual-container"></div>
                 </div>
-                <p id="rank-swap-status" class="sr-only" role="status"></p>
             </section>
 
             <section class="editor-section">
@@ -202,6 +201,7 @@
         </main>
 
         <footer class="action-bar">
+            <p id="pick-swap-status" class="sr-only" role="status"></p>
             <div id="removal-undo" class="page-width removal-undo" hidden>
                 <p id="removal-undo-note" class="note"></p>
                 <button id="undo-removal-btn" type="button" class="text-button" aria-describedby="removal-undo-note">撤销</button>
@@ -327,13 +327,13 @@
         </div>
     </dialog>
 
-    <dialog id="rank-swap-modal" aria-labelledby="rank-swap-title" class="modal" data-html2canvas-ignore>
+    <dialog id="pick-swap-modal" aria-labelledby="pick-swap-title" class="modal" data-html2canvas-ignore>
         <div class="dialog">
             <div class="dialog-header">
-                <h3 id="rank-swap-title">选择换位奖项</h3>
-                <button id="close-rank-swap" type="button" aria-label="关闭换位" class="close-button">&times;</button>
+                <h3 id="pick-swap-title">选择换位奖项</h3>
+                <button id="close-pick-swap" type="button" aria-label="关闭换位" class="close-button">&times;</button>
             </div>
-            <div id="rank-swap-options" class="dialog-body"></div>
+            <div id="pick-swap-options" class="dialog-body"></div>
         </div>
     </dialog>
 
@@ -406,6 +406,7 @@
                 'music-artist': { label: '歌手', type: 'person' },
             };
             const rankedAnimeIds = Object.keys(itemConfig).filter(id => id.startsWith('rank-'));
+            const musicIds = Object.keys(itemConfig).filter(id => itemConfig[id].subjectType === 3);
 
             function visibleAnimeIds() {
                 return rankedAnimeIds.filter(id => splitAnimeRank.checked || id !== 'rank-air-1');
@@ -417,6 +418,7 @@
             }
 
             function pickEditorHTML(id, { type, subjectType, episode = false }) {
+                const canSwap = rankedAnimeIds.includes(id) || musicIds.includes(id);
                 const subject = subjectType ? ` data-subject-type="${subjectType}"` : '';
                 const trigger = `data-target-id="${id}" data-api-type="${type}"${subject}`;
                 return `
@@ -433,7 +435,7 @@
                         <p id="pick-title-${id}" class="title-text"></p>
                         <div class="pick-actions">
                             <button type="button" class="manual-trigger text-button" ${trigger}>编辑</button>
-                            ${rankedAnimeIds.includes(id) ? `<button type="button" class="text-button" data-swap-pick="${id}">换位</button>` : ''}
+                            ${canSwap ? `<button type="button" class="text-button" data-swap-pick="${id}">换位</button>` : ''}
                             ${episode ? '' : `<button type="button" class="text-button error" data-remove-pick="${id}">移除</button>`}
                         </div>
                     </div>
@@ -482,9 +484,10 @@
             const posterExportStatus = document.getElementById('poster-export-status');
             const posterGenerationError = document.getElementById('poster-generation-error');
             const smartModal = document.getElementById('smart-modal');
-            const rankSwapModal = document.getElementById('rank-swap-modal');
-            const rankSwapOptions = document.getElementById('rank-swap-options');
-            const rankSwapStatus = document.getElementById('rank-swap-status');
+            const pickSwapModal = document.getElementById('pick-swap-modal');
+            const pickSwapTitle = document.getElementById('pick-swap-title');
+            const pickSwapOptions = document.getElementById('pick-swap-options');
+            const pickSwapStatus = document.getElementById('pick-swap-status');
             const resultContainer = document.getElementById('result-container');
             const imageWrapper = document.getElementById('image-wrapper');
             const loader = document.getElementById('generation-loader');
@@ -539,7 +542,7 @@
             let invalidCountField = null;
             let currentTargetId = null;
             let entryOpener = null;
-            let rankSwapOpener = null;
+            let pickSwapOpener = null;
             let currentApiType = 'subject';
             let currentSubjectType = null;
             let posterGeneration = null;
@@ -876,14 +879,14 @@
                 clearRemovalUndo();
                 closeDraftManager();
                 closeEntryModal();
-                closeRankSwap();
+                closePickSwap();
                 closePosterPreview();
                 restoreDraft(state);
                 renderDraftOptions();
                 draftStatus.textContent = message;
                 syncStatus.textContent = '';
                 backupStatus.textContent = '';
-                rankSwapStatus.textContent = '';
+                pickSwapStatus.textContent = '';
             }
 
             function saveBeforeDraftChange() {
@@ -1691,50 +1694,59 @@
                 closeEntryModal(true);
             }
 
-            function closeRankSwap(restoreFocus = false) {
-                rankSwapModal.close();
-                if (restoreFocus) rankSwapOpener?.focus();
-                rankSwapOpener = null;
+            function closePickSwap(restoreFocus = false) {
+                pickSwapModal.close();
+                if (restoreFocus) pickSwapOpener?.focus();
+                pickSwapOpener = null;
             }
 
-            function openRankSwap(opener) {
-                rankSwapOpener = opener;
+            function openPickSwap(opener) {
+                pickSwapOpener = opener;
                 const source = opener.dataset.swapPick;
-                rankSwapStatus.textContent = '';
-                const options = visibleAnimeIds().filter(id => id !== source).map(id => {
+                pickSwapStatus.textContent = '';
+                const music = musicIds.includes(source);
+                pickSwapTitle.textContent = music ? `${pickLabel(source)} 换位` : '选择换位奖项';
+                pickSwapOptions.classList.toggle('music-swap-grid', music);
+                // Keep all nine music positions in the same order as the editor.
+                const slots = music ? musicIds : visibleAnimeIds().filter(id => id !== source);
+                const options = slots.map(id => {
                     const button = document.createElement('button');
                     button.type = 'button';
-                    button.className = 'button rank-swap-option';
-                    const rank = document.createElement('span');
-                    rank.textContent = pickLabel(id);
+                    button.className = 'button pick-swap-option';
+                    button.disabled = id === source;
+                    const label = document.createElement('span');
+                    label.textContent = pickLabel(id);
                     const title = document.createElement('span');
                     const { name, img } = readPick(id);
                     title.textContent = name || (img ? '未命名条目' : '空位');
-                    button.append(rank, title);
+                    if (music && name) title.title = name;
+                    button.append(label, title);
                     button.addEventListener('click', () => {
                         const from = readPick(source);
                         const to = readPick(id);
                         setPick(source, to.name, to.img);
                         setPick(id, from.name, from.img);
                         autosaveDraft();
-                        closeRankSwap();
+                        closePickSwap();
                         document.getElementById(`pick-cover-${id}`).focus();
-                        rankSwapStatus.textContent = `已将条目移至 ${pickLabel(id)}。`;
+                        pickSwapStatus.textContent = to.name || to.img
+                            ? `已交换 ${pickLabel(source)} 和 ${pickLabel(id)}。`
+                            : `已将条目移至 ${pickLabel(id)}。`;
                     });
                     return button;
                 });
-                rankSwapOptions.replaceChildren(...options);
-                rankSwapModal.showModal();
-                options[0].focus();
+                pickSwapOptions.replaceChildren(...options);
+                pickSwapModal.showModal();
+                options.find(button => !button.disabled).focus();
             }
 
             document.querySelectorAll('.close-modal-btn').forEach(button => button.addEventListener('click', () => closeEntryModal(true)));
             closeSummary.addEventListener('click', () => closePosterPreview(true));
-            document.getElementById('close-rank-swap').addEventListener('click', () => closeRankSwap(true));
+            document.getElementById('close-pick-swap').addEventListener('click', () => closePickSwap(true));
 
             const modalClosers = new Map([
                 [draftManager, closeDraftManager], [smartModal, closeEntryModal],
-                [rankSwapModal, closeRankSwap], [summaryModal, closePosterPreview]
+                [pickSwapModal, closePickSwap], [summaryModal, closePosterPreview]
             ]);
             for (const [dialog, close] of modalClosers) {
                 dialog.addEventListener('cancel', event => {
@@ -1780,7 +1792,7 @@
             document.body.addEventListener('click', (e) => {
                 const swap = e.target.closest('[data-swap-pick]');
                 if (swap) {
-                    openRankSwap(swap);
+                    openPickSwap(swap);
                     return;
                 }
 
